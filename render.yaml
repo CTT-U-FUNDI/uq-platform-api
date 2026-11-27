@@ -6,7 +6,7 @@ services:
   - type: web
     name: uq-platform-api
     runtime: docker
-    plan: starter
+    plan: free
     region: frankfurt
     healthCheckPath: /api/health
     disk:
