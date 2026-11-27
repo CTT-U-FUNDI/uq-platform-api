@@ -1995,6 +1995,22 @@ pub async fn bubble_transfer(
     let db = Database::shared("uq_platform_db.json");
     db.record_transaction(&sender, &recipient, validated_amount, validated_fee);
 
+    // 📄 Facture BORB — best-effort : le transfert est déjà commité,
+    //    un échec de facture ne doit jamais le faire échouer.
+    crate::invoice_store::enregistrer(
+        &format!("INV-TX-{}", tx_hash),
+        &tx_hash,
+        "virement",
+        Some("Virement BORB"),
+        Some(sender.as_str()),
+        Some(recipient.as_str()),
+        validated_amount as f64 / 100.0,
+        validated_fee as f64 / 100.0,
+        Some(signature.as_str()),
+        Some(tx_hash.as_str()),
+        now,
+    );
+
     // ====================
     // 📜 HISTORIQUES LOCAUX + 🪞 MIROIR BLOCKORB — APRÈS COMMIT
     // ====================
@@ -7773,8 +7789,18 @@ pub async fn wallet_transfers(
     }))
 }
 
-pub async fn allocate_wallets(body: web::Json<serde_json::Value>) -> HttpResponse {
+pub async fn allocate_wallets(
+    req: actix_web::HttpRequest,
+    body: web::Json<serde_json::Value>,
+) -> HttpResponse {
     use rusqlite::Connection;
+    // 🔐 SÉCURITÉ : owner-only — cet endpoint écrase les soldes
+    // (INSERT ... ON CONFLICT DO UPDATE SET balance=?). Avant : uq_number
+    // venait du body sans auth → n'importe qui réécrivait les soldes
+    // de n'importe quel compte.
+    if let Err(response) = crate::auth_guard::exiger_owner(&req) {
+        return response;
+    }
     let uq = body.get("uq_number").and_then(|v| v.as_str()).unwrap_or("");
     let allocations = body.get("allocations").and_then(|v| v.as_array());
 
@@ -7800,6 +7826,8 @@ pub async fn allocate_wallets(body: web::Json<serde_json::Value>) -> HttpRespons
     };
 
     let now = chrono::Utc::now().timestamp();
+    let mut ecrits = 0usize;
+    let mut erreurs = Vec::new();
 
     for alloc in allocs {
         let currency = alloc.get("currency").and_then(|v| v.as_str()).unwrap_or("");
@@ -7809,15 +7837,26 @@ pub async fn allocate_wallets(body: web::Json<serde_json::Value>) -> HttpRespons
             continue;
         }
 
-        let _ = conn.execute(
-            "INSERT INTO multi_wallets (uq_number, currency, balance, updated_at) 
+        match conn.execute(
+            "INSERT INTO multi_wallets (uq_number, currency, balance, updated_at)
              VALUES (?1, ?2, ?3, ?4)
              ON CONFLICT(uq_number, currency) DO UPDATE SET balance = ?3, updated_at = ?4",
             rusqlite::params![uq, currency, amount, now],
-        );
+        ) {
+            Ok(_) => ecrits += 1,
+            Err(e) => erreurs.push(format!("{currency}: {e}")),
+        }
     }
 
-    HttpResponse::Ok().json(json!({"status":"success","message":"Allocations enregistrees"}))
+    if ecrits == 0 && !erreurs.is_empty() {
+        return HttpResponse::InternalServerError().json(json!({
+            "status":"error","message":"aucune allocation ecrite","errors":erreurs
+        }));
+    }
+
+    HttpResponse::Ok().json(json!({
+        "status":"success","ecrits":ecrits,"erreurs":erreurs
+    }))
 }
 
 /// POST /api/account/preferences/currency

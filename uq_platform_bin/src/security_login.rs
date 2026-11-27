@@ -346,7 +346,14 @@ pub fn verify_login_pin(conn: &Connection, pin: &str) -> bool {
         .unwrap_or_default();
 
     if stored_hash.is_empty() {
-        // Aucune amorce en DB : PIN owner de secours, comparé sous forme de hash.
+        // Aucune amorce en DB : le PIN de secours n'est accepté que si
+        // UQ_ALLOW_LEGACY_PIN=1 est explicitement défini. Par défaut on
+        // refuse (fail-closed) — le hash du PIN "3543" est public dans
+        // le repo, donc ce fallback ne doit jamais être actif en prod
+        // sans décision explicite de l'owner.
+        if std::env::var("UQ_ALLOW_LEGACY_PIN").ok().as_deref() != Some("1") {
+            return false;
+        }
         return constant_time_eq(
             &hash_pin(pin, DEFAULT_LOGIN_PIN_SALT),
             FALLBACK_OWNER_PIN_HASH,
@@ -463,11 +470,17 @@ mod tests {
     }
 
     #[test]
-    fn sans_amorce_le_pin_de_secours_passe_en_hash() {
+    fn sans_amorce_le_pin_de_secours_exige_opt_in() {
         let conn = conn_with_settings(&[]);
+        // Par défaut : refusé (fail-closed)
+        std::env::remove_var("UQ_ALLOW_LEGACY_PIN");
+        assert!(!verify_login_pin(&conn, "3543"));
+        // Avec opt-in explicite : le PIN de secours passe
+        std::env::set_var("UQ_ALLOW_LEGACY_PIN", "1");
         assert!(verify_login_pin(&conn, "3543"));
         assert!(!verify_login_pin(&conn, "0000"));
         assert!(!verify_login_pin(&conn, ""));
+        std::env::remove_var("UQ_ALLOW_LEGACY_PIN");
     }
 
     #[test]

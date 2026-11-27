@@ -1,0 +1,345 @@
+﻿cargo : warning: structure field `FIXORB_balance` should have a snake case name
+Au caractère Ligne:1 : 57
++ ... \destin\Desktop\UQ_Platform\uq_platform_bin; cargo build 2>&1 | Out-F ...
++                                                  ~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (warning: struct...snake case name:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  --> C:\Users\destin\Desktop\UQ_Platform\uq_black_key_standalone\src\lib.rs:33:9
+   |
+33 |     pub FIXORB_balance: u64,
+   |         ^^^^^^^^^^^^^^ help: convert the identifier to snake case: `fixorb_balance`
+   |
+   = note: `#[warn(non_snake_case)]` (part of `#[warn(nonstandard_style)]`) on by default
+
+warning: `uq_black_key_standalone` (lib) generated 1 warning
+warning: unused import: `PubBadge`
+ --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\interest.rs:1:48
+  |
+1 | use crate::marketplace::{Publication, PubType, PubBadge};
+  |                                                ^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `crate::error::ChainError`
+ --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\interest.rs:2:5
+  |
+2 | use crate::error::ChainError;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `crate::error::ChainError`
+ --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\verification.rs:1:5
+  |
+1 | use crate::error::ChainError;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: value assigned to `action` is never read
+   --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\agent_ia.rs:497:22
+    |
+497 |     let mut action = String::new();
+    |                      ^^^^^^^^^^^^^
+    |
+    = help: maybe it is overwritten before being read?
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `sha256` is never used
+  --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\identity.rs:46:4
+   |
+46 | fn sha256(data: &[u8]) -> [u8; 32] {
+   |    ^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `secret_key` is never read
+  --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\master_key.rs:48:40
+   |
+48 | struct KeyPair { public_key: [u8; 32], secret_key: [u8; 32] }
+   |        ------- field in this struct    ^^^^^^^^^^
+
+warning: function `sha256` is never used
+  --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\plugin.rs:57:4
+   |
+57 | fn sha256(data: &[u8]) -> [u8; 32] { let mut h = Sha256::new(); h.update(data); let mut r = [0u8; 32]; 
+r.copy_from_slice(&h.finalize...
+   |    ^^^^^^
+
+warning: structure field `balance_FIXORB` should have a snake case name
+  --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\api_v6.rs:24:34
+   |
+24 | pub struct BalanceResponse { pub balance_FIXORB: u64, pub balance_micro: u64 }
+   |                                  ^^^^^^^^^^^^^^ help: convert the identifier to snake case: `balance_fixorb`
+   |
+   = note: `#[warn(non_snake_case)]` (part of `#[warn(nonstandard_style)]`) on by default
+
+warning: structure field `TOTAL_FIXORB` should have a snake case name
+  --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\bubble.rs:37:9
+   |
+37 |     pub TOTAL_FIXORB: u64,
+   |         ^^^^^^^^^^^^ help: convert the identifier to snake case: `total_fixorb`
+
+warning: structure field `FIXORB_amount` should have a snake case name
+  --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\exchange.rs:58:9
+   |
+58 |     pub FIXORB_amount: u64,
+   |         ^^^^^^^^^^^^^ help: convert the identifier to snake case: `fixorb_amount`
+
+warning: structure field `total_FIXORB_sold` should have a snake case name
+  --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\exchange.rs:93:9
+   |
+93 |     pub total_FIXORB_sold: u64,
+   |         ^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `total_fixorb_sold`
+
+warning: structure field `total_FIXORB_bought` should have a snake case name
+  --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\exchange.rs:94:9
+   |
+94 |     pub total_FIXORB_bought: u64,
+   |         ^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `total_fixorb_bought`
+
+warning: variable `FIXORB_amount` should have a snake case name
+   --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\exchange.rs:134:13
+    |
+134 |         let FIXORB_amount = (source_amount as f64 * rate) as u64;
+    |             ^^^^^^^^^^^^^ help: convert the identifier to snake case: `fixorb_amount`
+
+warning: method `calculate_FIXORB` should have a snake case name
+   --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\exchange.rs:246:12
+    |
+246 |     pub fn calculate_FIXORB(&self, amount: f64, currency: &str) -> Option<u64> {
+    |            ^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `calculate_fixorb`
+
+warning: structure field `total_FIXORB_sold` should have a snake case name
+   --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\exchange.rs:322:9
+    |
+322 |     pub total_FIXORB_sold: u64,
+    |         ^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `total_fixorb_sold`
+
+warning: structure field `total_FIXORB_bought` should have a snake case name
+   --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\exchange.rs:323:9
+    |
+323 |     pub total_FIXORB_bought: u64,
+    |         ^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `total_fixorb_bought`
+
+warning: structure field `total_frozen_FIXORB` should have a snake case name
+  --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\freeze.rs:69:9
+   |
+69 |     pub total_frozen_FIXORB: u64,
+   |         ^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `total_frozen_fixorb`
+
+warning: comparison is useless due to type limits
+   --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\master_key.rs:109:46
+    |
+109 |     if threshold < 1 || threshold > total || total > 255 {
+    |                                              ^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_comparisons)]` on by default
+
+warning: variable `is_FIXORB_purchase` should have a snake case name
+   --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\onboarding.rs:112:97
+    |
+112 |     pub fn calculate_referral_commission(&self, buyer_address: &[u8; 32], purchase_amount: u64, is_FIXORB_purchase: 
+bool) -> u64 {
+    |                                                                                                 ^^^^^^^^^^^^^^^^^^ help: 
+convert the identifier to snake case: `is_fixorb_purchase`
+
+warning: variable `is_FIXORB_purchase` should have a snake case name
+   --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\onboarding.rs:129:102
+    |
+129 | ...purchase_amount: u64, is_FIXORB_purchase: bool, key: &mut UqBlackKey) -> Result<u64, ChainError> {
+    |                          ^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `is_fixorb_purchase`
+
+warning: method `usd_to_FIXORB` should have a snake case name
+  --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\oracle_gold.rs:30:12
+   |
+30 |     pub fn usd_to_FIXORB(&self, usd_amount: u64) -> u64 {
+   |            ^^^^^^^^^^^^^ help: convert the identifier to snake case: `usd_to_fixorb`
+
+warning: method `FIXORB_to_usd` should have a snake case name
+  --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\oracle_gold.rs:35:12
+   |
+35 |     pub fn FIXORB_to_usd(&self, FIXORB_micro: u64) -> u64 {
+   |            ^^^^^^^^^^^^^ help: convert the identifier to snake case: `fixorb_to_usd`
+
+warning: variable `FIXORB_micro` should have a snake case name
+  --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\oracle_gold.rs:35:33
+   |
+35 |     pub fn FIXORB_to_usd(&self, FIXORB_micro: u64) -> u64 {
+   |                                 ^^^^^^^^^^^^ help: convert the identifier to snake case: `fixorb_micro`
+
+warning: structure field `balance_FIXORB` should have a snake case name
+  --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\six_cases.rs:21:9
+   |
+21 |     pub balance_FIXORB: u64,
+   |         ^^^^^^^^^^^^^^ help: convert the identifier to snake case: `balance_fixorb`
+
+warning: variable `amount_FIXORB` should have a snake case name
+  --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\six_cases.rs:60:35
+   |
+60 |     pub fn collect_fee(&mut self, amount_FIXORB: u64) -> Result<u64, ChainError> {
+   |                                   ^^^^^^^^^^^^^ help: convert the identifier to snake case: `amount_fixorb`
+
+warning: variable `amount_FIXORB` should have a snake case name
+  --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\six_cases.rs:83:47
+   |
+83 |     pub fn collect_fee_with_sender(&mut self, amount_FIXORB: u64, sender: &[u8; 32]) -> Result<u64, ChainError> {
+   |                                               ^^^^^^^^^^^^^ help: convert the identifier to snake case: `amount_fixorb`
+
+warning: structure field `FIXORB_locked` should have a snake case name
+  --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\stablecoin.rs:14:9
+   |
+14 |     pub FIXORB_locked: u64,       // FIXORB bloqu├®s en garantie
+   |         ^^^^^^^^^^^^^ help: convert the identifier to snake case: `fixorb_locked`
+
+warning: structure field `total_FIXORB_locked` should have a snake case name
+  --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\stablecoin.rs:32:9
+   |
+32 |     pub total_FIXORB_locked: u64,        // Total FIXORB bloqu├®s
+   |         ^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `total_fixorb_locked`
+
+warning: variable `FIXORB_amount` should have a snake case name
+  --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\stablecoin.rs:55:9
+   |
+55 |         FIXORB_amount: u64,
+   |         ^^^^^^^^^^^^^ help: convert the identifier to snake case: `fixorb_amount`
+
+warning: variable `FIXORB_value_usd` should have a snake case name
+  --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\stablecoin.rs:63:13
+   |
+63 |         let FIXORB_value_usd = FIXORB_amount * crate::constants::FIXORB_PRICE_USD;
+   |             ^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `fixorb_value_usd`
+
+warning: variable `FIXORB_to_return` should have a snake case name
+   --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\stablecoin.rs:109:13
+    |
+109 |         let FIXORB_to_return = (vault.FIXORB_locked * ust_amount) / vault.ust_minted;
+    |             ^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `fixorb_to_return`
+
+warning: variable `FIXORB_value` should have a snake case name
+   --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\stablecoin.rs:135:13
+    |
+135 |         let FIXORB_value = vault.FIXORB_locked * crate::constants::FIXORB_PRICE_USD;
+    |             ^^^^^^^^^^^^ help: convert the identifier to snake case: `fixorb_value`
+
+warning: variable `FIXORB_seized` should have a snake case name
+   --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\stablecoin.rs:150:13
+    |
+150 |         let FIXORB_seized = vault.FIXORB_locked;
+    |             ^^^^^^^^^^^^^ help: convert the identifier to snake case: `fixorb_seized`
+
+warning: variable `FIXORB_value` should have a snake case name
+   --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\stablecoin.rs:173:13
+    |
+173 |         let FIXORB_value = vault.FIXORB_locked * crate::constants::FIXORB_PRICE_USD;
+    |             ^^^^^^^^^^^^ help: convert the identifier to snake case: `fixorb_value`
+
+warning: structure field `FIXORB_amount` should have a snake case name
+  --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\trade.rs:24:9
+   |
+24 |     pub FIXORB_amount: u64,          // Montant en FIXORB
+   |         ^^^^^^^^^^^^^ help: convert the identifier to snake case: `fixorb_amount`
+
+warning: variable `FIXORB_amount` should have a snake case name
+  --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\trade.rs:41:9
+   |
+41 |         FIXORB_amount: u64,
+   |         ^^^^^^^^^^^^^ help: convert the identifier to snake case: `fixorb_amount`
+
+warning: variable `balance_FIXORB` should have a snake case name
+  --> C:\Users\destin\Desktop\UQ_Platform\uq_blockchain_lib\src\v6_upgrade.rs:55:9
+   |
+55 |     let balance_FIXORB = balance / MICRO_PER_FIXORB;
+   |         ^^^^^^^^^^^^^^ help: convert the identifier to snake case: `balance_fixorb`
+
+warning: `uq_blockchain_lib` (lib) generated 37 warnings (run `cargo fix --lib -p uq_blockchain_lib` to apply 3 suggestions)
+warning: unused import: `Sha256`
+ --> C:\Users\destin\Desktop\UQ_Platform\uq_vault_lib\src\fragment_mgr.rs:1:12
+  |
+1 | use sha2::{Sha256, Digest};
+  |            ^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `Digest`
+ --> C:\Users\destin\Desktop\UQ_Platform\uq_vault_lib\src\fragment_mgr.rs:1:20
+  |
+1 | use sha2::{Sha256, Digest};
+  |                    ^^^^^^
+
+warning: unused variable: `byte_idx`
+  --> C:\Users\destin\Desktop\UQ_Platform\uq_vault_lib\src\fragment_mgr.rs:24:10
+   |
+24 |     for (byte_idx, &secret_byte) in secret.iter().enumerate() {
+   |          ^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_byte_idx`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: `uq_vault_lib` (lib) generated 3 warnings (run `cargo fix --lib -p uq_vault_lib` to apply 2 suggestions)
+warning: structure field `welcome_bonus_micro_FIXORB` should have a snake case name
+ --> C:\Users\destin\Desktop\UQ_Platform\uq_chat_lib\src\account_manager.rs:9:9
+  |
+9 |     pub welcome_bonus_micro_FIXORB: u64,
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `welcome_bonus_micro_fixorb`
+  |
+  = note: `#[warn(non_snake_case)]` (part of `#[warn(nonstandard_style)]`) on by default
+
+warning: structure field `amount_micro_FIXORB` should have a snake case name
+ --> C:\Users\destin\Desktop\UQ_Platform\uq_chat_lib\src\affiliation_manager.rs:7:50
+  |
+7 | pub struct RewardResult { pub success: bool, pub amount_micro_FIXORB: u64, pub tx_id: String }
+  |                                                  ^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: 
+`amount_micro_fixorb`
+
+warning: `uq_chat_lib` (lib) generated 2 warnings
+warning: unused import: `sha2::Digest`
+ --> C:\Users\destin\Desktop\UQ_Platform\uq_security_lib\src\key_derivation.rs:7:5
+  |
+7 | use sha2::Digest;
+  |     ^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: fields `config`, `total_uptime_seconds`, and `last_decision_time` are never read
+  --> C:\Users\destin\Desktop\UQ_Platform\uq_cellular_lib\src\auto_pilot.rs:43:5
+   |
+42 | pub struct AutoPilot {
+   |            --------- fields in this struct
+43 |     config: CellularConfig,
+   |     ^^^^^^
+...
+50 |     total_uptime_seconds: u64,
+   |     ^^^^^^^^^^^^^^^^^^^^
+51 |     last_decision_time: Option<std::time::Instant>,
+   |     ^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `scan_interval_secs` is never read
+  --> C:\Users\destin\Desktop\UQ_Platform\uq_cellular_lib\src\d2d_discovery.rs:76:5
+   |
+73 | pub struct D2dDiscovery {
+   |            ------------ field in this struct
+...
+76 |     scan_interval_secs: u64,
+   |     ^^^^^^^^^^^^^^^^^^
+
+warning: unused variable: `recipient`
+  --> C:\Users\destin\Desktop\UQ_Platform\uq_player_lib\src\escrow.rs:21:27
+   |
+21 |     pub fn pay(&mut self, recipient: [u8; 32], amount: u64) -> Result<(), String> {
+   |                           ^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_recipient`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: `uq_security_lib` (lib) generated 1 warning
+warning: `uq_cellular_lib` (lib) generated 2 warnings
+warning: `uq_player_lib` (lib) generated 1 warning (run `cargo fix --lib -p uq_player_lib` to apply 1 suggestion)
+   Compiling uq_platform_bin v1.0.0 (C:\Users\destin\Desktop\UQ_Platform\uq_platform_bin)
+error: this file contains an unclosed delimiter
+   --> src\api_handlers.rs:920:2
+    |
+756 | pub async fn draft_delete(path: web::Path<String>) -> HttpResponse {
+    |                                                                    - unclosed delimiter
+...
+920 |
+    | ^
+
+error: could not compile `uq_platform_bin` (bin "uq_platform") due to 1 previous error

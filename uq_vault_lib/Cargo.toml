@@ -6,19 +6,29 @@ edition = "2021"
 [lib]
 name = "uq_vault"
 path = "src/lib.rs"
+crate-type = ["rlib", "cdylib"]
 
 [dependencies]
 uq_black_key_standalone = { path = "../uq_black_key_standalone" }
-actix-web = "4.0"
+# default-features=false : evite zstd-sys (dep C exigeant le NDK clang)
+# sur Android. On garde "macros" pour #[actix_web::main] et routes.
+actix-web = { version = "4.0", default-features = false, features = ["macros"] }
 uuid = { version = "1.0", features = ["v4", "serde"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 sha2 = "0.10"
+regex = "1"
 ed25519-dalek = "2.0"
 hex = "0.4"
 rand = "0.8"
+ureq = { version = "2.12", features = ["json"] }
 log = "0.4"
 thiserror = "1.0"
 chrono = { version = "0.4", features = ["serde"] }
+
+# JNI bridge Kotlin <-> Rust : uniquement pour la cible Android.
+# Sur Windows/Linux le module jni_bridge est cfg-gate et non compile.
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
 
 

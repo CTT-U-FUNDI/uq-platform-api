@@ -44,7 +44,7 @@ pub async fn mini_store(
     let bytes = fragment.as_bytes().to_vec();
     let mut mini = state.mini.lock().unwrap();
     match mini.store(bytes) {
-        Ok(()) => HttpResponse::Ok().json(json!({"status": "success", "stored": true})),
+        Ok(id) => HttpResponse::Ok().json(json!({"status": "success", "stored": true, "id": id})),
         Err(e) => HttpResponse::BadRequest().json(json!({"status": "error", "message": e})),
     }
 }

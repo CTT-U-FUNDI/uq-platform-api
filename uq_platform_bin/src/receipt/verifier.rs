@@ -109,6 +109,20 @@ pub fn verify_receipt_png(png_bytes: &[u8]) -> VerifiedReceipt {
     let mut pub_arr = [0u8; 32];
     pub_arr.copy_from_slice(&pubkey_bytes);
 
+    // 3b. La clé embarquée doit être CELLE du Trésor UQ — sinon
+    //     n'importe qui pourrait forger un reçu avec sa propre clé.
+    match treasury_key::load_or_create_treasury_key() {
+        Ok((treasury_pub, _)) if treasury_pub == pub_arr => {}
+        _ => {
+            return VerifiedReceipt {
+                valid: false,
+                data: None,
+                error: Some("Clé publique inconnue (pas la clé Trésor UQ)".to_string()),
+                verified_at: now,
+            }
+        }
+    }
+
     // 4. Vérifier la signature
     let valid = treasury_key::verify_with_treasury(stored_hash.as_bytes(), &sig_arr, &pub_arr);
 

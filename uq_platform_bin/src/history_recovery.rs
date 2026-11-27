@@ -187,7 +187,6 @@ pub fn chercher_fragments(
              FROM transactions
              WHERE (sender_uq = ?1 OR recipient_uq = ?1)
                AND (created_at BETWEEN ?2 AND ?3)
-               AND COALESCE(borb_id,'') <> ''
              ORDER BY id ASC",
         )
         .map_err(|e| e.to_string())?;
@@ -216,6 +215,26 @@ pub fn chercher_fragments(
     Ok(fragments)
 }
 
+/// `borb_id` de substitution pour les transactions legacy (sans chaîne) :
+/// la colonne history_fragments exige NOT NULL + UNIQUE par fournisseur.
+/// Le préfixe LEGACY- permet à la reconstruction de les distinguer des
+/// transactions certifiées — elles n'entrent qu'avec consensus 3 voisins.
+fn borb_id_stockage(request_id: &str, provider: &str, tx: &FragmentTx) -> String {
+    if tx.borb_id.is_empty() {
+        let empreinte = crate::blockchain_lib::sha256_hex(
+            format!(
+                "{}|{}|{}|{}|{}|{}|{}",
+                request_id, provider, tx.sender_uq, tx.recipient_uq,
+                tx.amount, tx.fee, tx.timestamp
+            )
+            .as_bytes(),
+        );
+        format!("LEGACY-{}", empreinte)
+    } else {
+        tx.borb_id.clone()
+    }
+}
+
 /// Enregistre un fragment chez le fournisseur (sa propre trace de l'aide
 /// apportée) et le renvoie prêt à être transmis.
 pub fn enregistrer_fragment_chez_voisin(
@@ -229,7 +248,7 @@ pub fn enregistrer_fragment_chez_voisin(
     crate::local_history::init_tables(conn_voisin)?;
 
     let fragment = HistoryFragment::new(provider_uq, lost_uq, transactions.to_vec(), "");
-    if !fragment.coherent() {
+    if !fragment.coherent() && !fragment.coherent_legacy() {
         return Err(
             "Fragment incoherent : le voisin doit etre partie prenante de chaque transaction"
                 .to_string(),
@@ -253,7 +272,7 @@ pub fn enregistrer_fragment_chez_voisin(
                     request_id,
                     provider_uq,
                     lost_uq,
-                    tx.borb_id,
+                    borb_id_stockage(request_id, provider_uq, tx),
                     tx.prev_hash,
                     tx.sender_uq,
                     tx.recipient_uq,
@@ -288,7 +307,7 @@ pub fn deposer_fragment_chez_demandeur(
     if !fragment.valide() {
         return Err("Fragment invalide (type, champs ou signature manquants)".to_string());
     }
-    if !fragment.coherent() {
+    if !fragment.coherent() && !fragment.coherent_legacy() {
         return Err("Fragment incoherent avec son fournisseur".to_string());
     }
 
@@ -307,7 +326,7 @@ pub fn deposer_fragment_chez_demandeur(
                     request_id,
                     fragment.from,
                     fragment.lost_uq,
-                    tx.borb_id,
+                    borb_id_stockage(request_id, &fragment.from, tx),
                     tx.prev_hash,
                     tx.sender_uq,
                     tx.recipient_uq,
@@ -375,13 +394,33 @@ pub fn reconstruire_historique(
     let mut vus: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut reconstruites = 0usize;
 
+    // Transactions legacy (sans borb_id) : regroupées par contenu.
+    // Une ligne n'entre que si ≥ RECOVERY_MIN_VALIDATORS fournisseurs
+    // DISTINCTS attestent exactement la même transaction.
+    let mut legacy_groupes: std::collections::HashMap<
+        String,
+        (FragmentTx, std::collections::HashSet<String>),
+    > = std::collections::HashMap::new();
+
     for (tx, _signature, provider) in &lignes {
-        if !vus.insert(tx.borb_id.clone()) {
+        // Le voisin doit être partie prenante
+        if tx.sender_uq != *provider && tx.recipient_uq != *provider {
             continue;
         }
 
-        // Le voisin doit être partie prenante
-        if tx.sender_uq != *provider && tx.recipient_uq != *provider {
+        if tx.borb_id.starts_with("LEGACY-") {
+            let cle = format!(
+                "{}|{}|{}|{}|{}",
+                tx.sender_uq, tx.recipient_uq, tx.amount, tx.fee, tx.timestamp
+            );
+            let entree = legacy_groupes
+                .entry(cle)
+                .or_insert_with(|| (tx.clone(), std::collections::HashSet::new()));
+            entree.1.insert(provider.clone());
+            continue;
+        }
+
+        if !vus.insert(tx.borb_id.clone()) {
             continue;
         }
 
@@ -416,6 +455,52 @@ pub fn reconstruire_historique(
                     format!("UQ-RECOV-{}", &request_id[..12.min(request_id.len())]),
                     tx.borb_id,
                     tx.prev_hash,
+                    tx.block_number as i64
+                ],
+            )
+            .map_err(|e| e.to_string())?;
+
+        reconstruites += n;
+    }
+
+    // Passe legacy : consensus 3+ fournisseurs distincts exigé.
+    for (tx, fournisseurs) in legacy_groupes.values() {
+        if fournisseurs.len() < RECOVERY_MIN_VALIDATORS {
+            continue;
+        }
+        // La transaction legacy doit impliquer le compte perdu.
+        if tx.sender_uq != uq_number && tx.recipient_uq != uq_number {
+            continue;
+        }
+        let type_tx = if tx.sender_uq == uq_number {
+            "send"
+        } else {
+            "receive"
+        };
+        let contrepartie = if tx.sender_uq == uq_number {
+            tx.recipient_uq.clone()
+        } else {
+            tx.sender_uq.clone()
+        };
+
+        let n = conn
+            .execute(
+                "INSERT OR IGNORE INTO transactions
+                    (tx_type, amount, fee, counterparty, memo, created_at,
+                     sender_uq, recipient_uq, status, reference,
+                     borb_id, prev_hash, block_number)
+                 VALUES (?1, ?2, ?3, ?4, 'recupere par consensus voisins', ?5,
+                     ?6, ?7, 'recovered_unverified', ?8,
+                     '', '', ?9)",
+                params![
+                    type_tx,
+                    tx.amount,
+                    tx.fee,
+                    contrepartie,
+                    tx.timestamp,
+                    tx.sender_uq,
+                    tx.recipient_uq,
+                    format!("UQ-RECOV-LEGACY-{}", &request_id[..12.min(request_id.len())]),
                     tx.block_number as i64
                 ],
             )
@@ -560,6 +645,20 @@ pub fn valider_recuperation(
         )
         .map_err(|e| e.to_string())?;
 
+    // ✅ Récupération validée → le SOLDE est restauré depuis le
+    //    BlockOrb (miroir global faisant foi). Jamais en recomptant
+    //    les fragments : un historique reconstruit ne doit pas
+    //    pouvoir fabriquer de la monnaie.
+    if nouveau_statut == "validated" {
+        match restaurer_solde_orb(conn_demandeur, &lost_uq) {
+            Ok(points) => eprintln!(
+                "💰 Solde {} restauré depuis le BlockOrb : {} points",
+                lost_uq, points
+            ),
+            Err(e) => eprintln!("⚠️  Restauration solde {} : {}", lost_uq, e),
+        }
+    }
+
     Ok(EtatValidation {
         request_id: request_id.to_string(),
         confirmations,
@@ -575,6 +674,53 @@ pub fn valider_recuperation(
             None
         },
     })
+}
+
+/// Restaure `balance.points` depuis le solde faisant foi dans le
+/// BlockOrb (miroir global). Appelé uniquement après validation
+/// à 3+ voisins — jamais sur la seule foi des fragments.
+fn restaurer_solde_orb(conn: &Connection, uq: &str) -> Result<i64, String> {
+    let (orb, _garde) = crate::persistence::orb_charge_verrouille();
+    let solde_femto = orb.comptes.get(uq).map(|p| p.solde).unwrap_or(0);
+    drop(_garde);
+
+    let femto_par_point = (crate::montant::FEMTO_PAR_BORB / 100) as u128;
+    if femto_par_point == 0 {
+        return Err("FEMTO_PAR_BORB invalide".to_string());
+    }
+    let points = (solde_femto / femto_par_point) as i64;
+    let maintenant = chrono::Utc::now().timestamp();
+
+    // La table balance existe dans toute DB user ; on la crée au cas
+    // où le compte aurait été entièrement perdu puis recréé.
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS balance (
+            id INTEGER PRIMARY KEY,
+            points INTEGER DEFAULT 0,
+            frozen_points INTEGER DEFAULT 0,
+            updated_at INTEGER DEFAULT 0
+        );",
+    )
+    .map_err(|e| e.to_string())?;
+
+    let existe: i64 = conn
+        .query_row("SELECT COUNT(*) FROM balance WHERE id = 1", [], |r| r.get(0))
+        .unwrap_or(0);
+    if existe > 0 {
+        conn.execute(
+            "UPDATE balance SET points = ?1, updated_at = ?2 WHERE id = 1",
+            params![points, maintenant],
+        )
+        .map_err(|e| e.to_string())?;
+    } else {
+        conn.execute(
+            "INSERT INTO balance (id, points, frozen_points, updated_at) VALUES (1, ?1, 0, ?2)",
+            params![points, maintenant],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+
+    Ok(points)
 }
 
 /// État courant d'une demande

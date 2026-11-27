@@ -169,6 +169,18 @@ impl HistoryFragment {
         })
     }
 
+    /// Variante « legacy » : accepte les transactions d'avant le
+    /// chaînage borb_id (borb_id vide). Elles ne sont JAMAIS insérées
+    /// directement — la reconstruction n'accepte une ligne legacy que
+    /// si ≥3 fournisseurs distincts attestent la même transaction.
+    pub fn coherent_legacy(&self) -> bool {
+        self.transactions.iter().all(|tx| {
+            self.concerne(tx)
+                && (tx.sender_uq == self.lost_uq || tx.recipient_uq == self.lost_uq)
+                && (tx.borb_id.is_empty() || tx.borb_id.len() == 64)
+        })
+    }
+
     pub fn to_json(&self) -> Result<String, String> {
         serde_json::to_string(self).map_err(|e| e.to_string())
     }

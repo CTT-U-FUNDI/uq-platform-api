@@ -1,0 +1,520 @@
+﻿<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UQ PLATFORM — TEST CONSOLE</title>
+    <style>
+        :root {
+            --bg: #0a0a1a;
+            --surface: #1a1a2e;
+            --primary: #6c63ff;
+            --success: #00e676;
+            --error: #ff5252;
+            --warning: #ffab40;
+            --text: #e0e0e0;
+            --muted: #8888aa;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            min-height: 100vh;
+            padding: 16px;
+        }
+        .header {
+            background: linear-gradient(135deg, #6c63ff, #3f3d9e);
+            border-radius: 16px;
+            padding: 24px;
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        .header h1 { font-size: 1.8em; margin-bottom: 8px; }
+        .header p { color: rgba(255,255,255,0.8); }
+        .api-url {
+            background: var(--surface);
+            border: 1px solid #333355;
+            border-radius: 8px;
+            padding: 12px;
+            margin-bottom: 20px;
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+        .api-url input {
+            flex: 1;
+            background: transparent;
+            border: none;
+            color: var(--text);
+            font-size: 14px;
+            outline: none;
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+        .section {
+            background: var(--surface);
+            border-radius: 12px;
+            padding: 16px;
+            border: 1px solid #2a2a45;
+        }
+        .section h3 {
+            font-size: 14px;
+            color: var(--primary);
+            margin-bottom: 12px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        button {
+            background: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 6px;
+            padding: 8px 12px;
+            cursor: pointer;
+            font-size: 12px;
+            margin: 3px;
+            transition: all 0.2s;
+        }
+        button:hover { opacity: 0.8; transform: scale(1.02); }
+        button:active { transform: scale(0.98); }
+        .result {
+            background: #0d0d1a;
+            border-radius: 8px;
+            padding: 12px;
+            font-family: 'Consolas', monospace;
+            font-size: 11px;
+            white-space: pre-wrap;
+            word-break: break-all;
+            max-height: 200px;
+            overflow-y: auto;
+            margin-top: 8px;
+        }
+        .result.success { border-left: 3px solid var(--success); }
+        .result.error { border-left: 3px solid var(--error); }
+        .status-bar {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: var(--surface);
+            border-top: 1px solid #2a2a45;
+            padding: 12px;
+            display: flex;
+            justify-content: space-around;
+            font-size: 12px;
+        }
+        .dot {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            margin-right: 4px;
+        }
+        .dot.online { background: var(--success); }
+        .dot.offline { background: var(--error); }
+        .stats { color: var(--muted); }
+        .stats span { color: var(--text); font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>🚀 UQ PLATFORM — CONSOLE DE TEST</h1>
+        <p>Testez les 138 routes API en temps réel</p>
+    </div>
+
+    <div class="api-url">
+        <span>🌐 API :</span>
+        <input type="text" id="apiBase" value="http://127.0.0.1:5000" placeholder="http://127.0.0.1:5000">
+        <button onclick="testHealth()">🔌 Tester</button>
+    </div>
+
+    <div class="grid">
+        <!-- COMPTES -->
+        <div class="section">
+            <h3>👤 Comptes</h3>
+            <button onclick="testAccountCreate()">Créer compte</button>
+            <button onclick="testAccountBalance()">Voir solde</button>
+            <button onclick="testAccountVerify()">Vérifier KYC</button>
+            <div id="result-account" class="result"></div>
+        </div>
+
+        <!-- 6 CASES -->
+        <div class="section">
+            <h3>🏛️ 6 Cases</h3>
+            <button onclick="testCasesStats()">Stats 6 cases</button>
+            <button onclick="testTreasury()">Trésor</button>
+            <button onclick="testSupply()">Supply totale</button>
+            <div id="result-cases" class="result"></div>
+        </div>
+
+        <!-- UBI -->
+        <div class="section">
+            <h3>🎁 UBI</h3>
+            <button onclick="testUbiInfo()">Info UBI</button>
+            <button onclick="testUbiCheck()">Vérifier éligibilité</button>
+            <button onclick="testUbiClaim()">Réclamer UBI</button>
+            <div id="result-ubi" class="result"></div>
+        </div>
+
+        <!-- BULLES -->
+        <div class="section">
+            <h3>🫧 Bulles</h3>
+            <button onclick="testBubbleCreate()">Créer bulle</button>
+            <button onclick="testBubbleTransfer()">Transférer</button>
+            <button onclick="testBubbleFreeze()">Geler</button>
+            <button onclick="testBubbleBurn()">Brûler</button>
+            <div id="result-bubble" class="result"></div>
+        </div>
+
+        <!-- EXCHANGE -->
+        <div class="section">
+            <h3>💱 Exchange</h3>
+            <button onclick="testExchangeOrder()">Créer ordre</button>
+            <button onclick="testExchangeConfirm()">Confirmer</button>
+            <button onclick="testExchangeSms()">Parser SMS</button>
+            <div id="result-exchange" class="result"></div>
+        </div>
+
+        <!-- PRÊTS -->
+        <div class="section">
+            <h3>⚖️ Prêts</h3>
+            <button onclick="testLendingOffer()">Créer offre</button>
+            <button onclick="testLendingBorrow()">Emprunter</button>
+            <button onclick="testLendingRepay()">Rembourser</button>
+            <div id="result-lending" class="result"></div>
+        </div>
+
+        <!-- GOUVERNANCE -->
+        <div class="section">
+            <h3>🗳️ DAO</h3>
+            <button onclick="testGovStats()">Stats DAO</button>
+            <button onclick="testGovCreate()">Créer proposition</button>
+            <button onclick="testGovVote()">Voter</button>
+            <div id="result-gov" class="result"></div>
+        </div>
+
+        <!-- RÉSEAU P2P -->
+        <div class="section">
+            <h3>📡 Réseau P2P</h3>
+            <button onclick="testD2dConnect()">Activer D2D</button>
+            <button onclick="testNetworkStatus()">Statut réseau</button>
+            <button onclick="testEmergency()">SOS Urgence</button>
+            <button onclick="testInternetSell()">Vendre connexion</button>
+            <div id="result-p2p" class="result"></div>
+        </div>
+
+        <!-- SÉCURITÉ -->
+        <div class="section">
+            <h3>🔐 Sécurité</h3>
+            <button onclick="test2faEnroll()">Générer 2FA</button>
+            <button onclick="test2faVerify()">Vérifier 2FA</button>
+            <button onclick="testKeysDerive()">Dériver clé</button>
+            <div id="result-security" class="result"></div>
+        </div>
+
+        <!-- VAULT -->
+        <div class="section">
+            <h3>🏛️ Vault</h3>
+            <button onclick="testVaultStatus()">Statut Vault</button>
+            <button onclick="testVaultSplit()">Fragmenter clé</button>
+            <button onclick="testVaultSession()">Créer session</button>
+            <div id="result-vault" class="result"></div>
+        </div>
+
+        <!-- ORACLE -->
+        <div class="section">
+            <h3>🔮 Oracle</h3>
+            <button onclick="testOracleCurrent()">Prix actuel</button>
+            <button onclick="testOracleMedian()">Prix médian</button>
+            <button onclick="testPriceGold()">Prix or</button>
+            <div id="result-oracle" class="result"></div>
+        </div>
+
+        <!-- MARKETPLACE + AUTRES -->
+        <div class="section">
+            <h3>🏪 Marketplace + Autres</h3>
+            <button onclick="testMarketplacePublish()">Publier annonce</button>
+            <button onclick="testMarketplaceBuy()">Acheter</button>
+            <button onclick="testShopCreate()">Créer boutique</button>
+            <button onclick="testSearch()">Rechercher</button>
+            <button onclick="testDashboard()">Dashboard</button>
+            <div id="result-misc" class="result"></div>
+        </div>
+    </div>
+
+    <div class="status-bar">
+        <span><span class="dot" id="statusDot"></span><span id="statusText">Connexion...</span></span>
+        <span class="stats">✅ Réussis : <span id="successCount">0</span></span>
+        <span class="stats">❌ Échecs : <span id="failCount">0</span></span>
+        <span class="stats">Total : <span id="totalCount">0</span></span>
+    </div>
+
+    <script>
+        let successCount = 0;
+        let failCount = 0;
+        let totalCount = 0;
+        let currentAccountId = null;
+
+        function getBaseUrl() {
+            return document.getElementById('apiBase').value.replace(/\/$/, '');
+        }
+
+        async function apiCall(method, path, body = null) {
+            const url = getBaseUrl() + path;
+            const options = {
+                method: method,
+                headers: { 'Content-Type': 'application/json' }
+            };
+            if (body) options.body = JSON.stringify(body);
+            
+            try {
+                const response = await fetch(url, options);
+                const data = await response.json();
+                totalCount++;
+                if (response.ok) {
+                    successCount++;
+                    updateStats();
+                    return { success: true, data: data };
+                } else {
+                    failCount++;
+                    updateStats();
+                    return { success: false, data: data };
+                }
+            } catch (error) {
+                failCount++;
+                updateStats();
+                return { success: false, error: error.message };
+            }
+        }
+
+        function updateStats() {
+            document.getElementById('successCount').textContent = successCount;
+            document.getElementById('failCount').textContent = failCount;
+            document.getElementById('totalCount').textContent = totalCount;
+        }
+
+        function displayResult(elementId, result) {
+            const el = document.getElementById(elementId);
+            el.className = 'result ' + (result.success ? 'success' : 'error');
+            el.textContent = JSON.stringify(result.data || result.error, null, 2);
+        }
+
+        async function testHealth() {
+            const result = await apiCall('GET', '/api/health');
+            displayResult('result-account', result);
+            const dot = document.getElementById('statusDot');
+            const statusText = document.getElementById('statusText');
+            if (result.success) {
+                dot.className = 'dot online';
+                statusText.textContent = 'API en ligne';
+            } else {
+                dot.className = 'dot offline';
+                statusText.textContent = 'API hors ligne';
+            }
+        }
+
+        // COMPTES
+        async function testAccountCreate() {
+            const result = await apiCall('POST', '/api/account/create', {});
+            if (result.success && result.data.account_id) {
+                currentAccountId = result.data.account_id;
+                navigator.clipboard.writeText(currentAccountId);
+            }
+            displayResult('result-account', result);
+        }
+        async function testAccountBalance() {
+            const id = currentAccountId || prompt('Account ID :');
+            const result = await apiCall('GET', '/api/account/balance/' + id);
+            displayResult('result-account', result);
+        }
+        async function testAccountVerify() {
+            const result = await apiCall('POST', '/api/account/verify', {});
+            displayResult('result-account', result);
+        }
+
+        // 6 CASES
+        async function testCasesStats() {
+            const result = await apiCall('GET', '/api/cases/stats');
+            displayResult('result-cases', result);
+        }
+        async function testTreasury() {
+            const result = await apiCall('GET', '/api/cases/treasury');
+            displayResult('result-cases', result);
+        }
+        async function testSupply() {
+            const result = await apiCall('GET', '/api/blockchain/supply');
+            displayResult('result-cases', result);
+        }
+
+        // UBI
+        async function testUbiInfo() {
+            const result = await apiCall('GET', '/api/ubi/info');
+            displayResult('result-ubi', result);
+        }
+        async function testUbiCheck() {
+            const id = currentAccountId || 'test';
+            const result = await apiCall('GET', '/api/ubi/check/' + id);
+            displayResult('result-ubi', result);
+        }
+        async function testUbiClaim() {
+            const id = currentAccountId || prompt('Account ID :');
+            const result = await apiCall('POST', '/api/ubi/claim', { account_id: id });
+            displayResult('result-ubi', result);
+        }
+
+        // BULLES
+        async function testBubbleCreate() {
+            const result = await apiCall('POST', '/api/bubble/create', {});
+            displayResult('result-bubble', result);
+        }
+        async function testBubbleTransfer() {
+            const result = await apiCall('POST', '/api/bubble/transfer', { from: currentAccountId, to: 'recipient', amount: 100 });
+            displayResult('result-bubble', result);
+        }
+        async function testBubbleFreeze() {
+            const result = await apiCall('POST', '/api/bubble/freeze', {});
+            displayResult('result-bubble', result);
+        }
+        async function testBubbleBurn() {
+            const result = await apiCall('POST', '/api/bubble/burn', {});
+            displayResult('result-bubble', result);
+        }
+
+        // EXCHANGE
+        async function testExchangeOrder() {
+            const result = await apiCall('POST', '/api/exchange/order', { direction: 'to_BORB', amount: 100 });
+            displayResult('result-exchange', result);
+        }
+        async function testExchangeConfirm() {
+            const result = await apiCall('POST', '/api/exchange/confirm', {});
+            displayResult('result-exchange', result);
+        }
+        async function testExchangeSms() {
+            const result = await apiCall('POST', '/api/exchange/sms', { sms: 'Vous avez recu 5000 CDF' });
+            displayResult('result-exchange', result);
+        }
+
+        // PRÊTS
+        async function testLendingOffer() {
+            const result = await apiCall('POST', '/api/lending/offer', { lender: currentAccountId, amount: 10000 });
+            displayResult('result-lending', result);
+        }
+        async function testLendingBorrow() {
+            const result = await apiCall('POST', '/api/lending/borrow', {});
+            displayResult('result-lending', result);
+        }
+        async function testLendingRepay() {
+            const result = await apiCall('POST', '/api/lending/repay', {});
+            displayResult('result-lending', result);
+        }
+
+        // GOUVERNANCE
+        async function testGovStats() {
+            const result = await apiCall('GET', '/api/governance/stats');
+            displayResult('result-gov', result);
+        }
+        async function testGovCreate() {
+            const result = await apiCall('POST', '/api/governance/proposal', { proposer: currentAccountId, title: 'Test proposition' });
+            displayResult('result-gov', result);
+        }
+        async function testGovVote() {
+            const result = await apiCall('POST', '/api/governance/vote', {});
+            displayResult('result-gov', result);
+        }
+
+        // P2P
+        async function testD2dConnect() {
+            const result = await apiCall('POST', '/api/d2d/connect', {});
+            displayResult('result-p2p', result);
+        }
+        async function testNetworkStatus() {
+            const result = await apiCall('GET', '/api/network/status');
+            displayResult('result-p2p', result);
+        }
+        async function testEmergency() {
+            const result = await apiCall('POST', '/api/emergency/sos', { type: 'emergency_call', battery_pct: 30, message: 'TEST SOS' });
+            displayResult('result-p2p', result);
+        }
+        async function testInternetSell() {
+            const result = await apiCall('POST', '/api/internet/sell', { address: currentAccountId, price_per_day: 1000, bandwidth_kbps: 5000 });
+            displayResult('result-p2p', result);
+        }
+
+        // SÉCURITÉ
+        async function test2faEnroll() {
+            const result = await apiCall('POST', '/api/2fa/enroll', {});
+            displayResult('result-security', result);
+        }
+        async function test2faVerify() {
+            const result = await apiCall('POST', '/api/2fa/verify', { code: '123456' });
+            displayResult('result-security', result);
+        }
+        async function testKeysDerive() {
+            const result = await apiCall('POST', '/api/keys/derive', { purpose: 'test', index: 1 });
+            displayResult('result-security', result);
+        }
+
+        // VAULT
+        async function testVaultStatus() {
+            const result = await apiCall('GET', '/api/vault/status');
+            displayResult('result-vault', result);
+        }
+        async function testVaultSplit() {
+            const result = await apiCall('POST', '/api/vault/split', { email: 'test@uq.com', private_key_hash: 'abc123' });
+            displayResult('result-vault', result);
+        }
+        async function testVaultSession() {
+            const result = await apiCall('POST', '/api/vault/session', { email: 'test@uq.com', device_id: 'dev1', biometric_hash: 'bio123' });
+            displayResult('result-vault', result);
+        }
+
+        // ORACLE
+        async function testOracleCurrent() {
+            const result = await apiCall('GET', '/api/oracle/current');
+            displayResult('result-oracle', result);
+        }
+        async function testOracleMedian() {
+            const result = await apiCall('GET', '/api/oracle/median');
+            displayResult('result-oracle', result);
+        }
+        async function testPriceGold() {
+            const result = await apiCall('GET', '/api/price/gold');
+            displayResult('result-oracle', result);
+        }
+
+        // MISC
+        async function testMarketplacePublish() {
+            const result = await apiCall('POST', '/api/marketplace/publish', {});
+            displayResult('result-misc', result);
+        }
+        async function testMarketplaceBuy() {
+            const result = await apiCall('POST', '/api/marketplace/buy', {});
+            displayResult('result-misc', result);
+        }
+        async function testShopCreate() {
+            const result = await apiCall('POST', '/api/shop/create', { name: 'Ma Boutique', category: 'test' });
+            displayResult('result-misc', result);
+        }
+        async function testSearch() {
+            const result = await apiCall('GET', '/api/search?q=test&type=all');
+            displayResult('result-misc', result);
+        }
+        async function testDashboard() {
+            const id = currentAccountId || 'test';
+            const result = await apiCall('GET', '/api/dashboard/' + id);
+            displayResult('result-misc', result);
+        }
+
+        // Auto-test au chargement
+        window.onload = function() {
+            testHealth();
+        };
+    </script>
+</body>
+</html>

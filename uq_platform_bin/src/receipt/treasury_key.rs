@@ -33,42 +33,39 @@ pub fn load_or_create_treasury_key() -> Result<([u8; 32], [u8; 32]), String> {
 
     init_treasury_table(&conn)?;
 
-    // Essayer de charger
+    // Charger la paire complète : la clé privée est conservée dans
+    // encrypted_private_key (hex). Sans elle, chaque signature serait
+    // faite avec une clé éphémère et aucun reçu ne serait vérifiable.
     let result: Result<(String, String), _> = conn.query_row(
         "SELECT public_key, encrypted_private_key FROM treasury WHERE id = 1",
         [],
         |row| Ok((row.get(0)?, row.get(1)?)),
     );
 
-    if let Ok((pub_hex, _priv_enc)) = result {
-        // Décoder la clé publique
-        let pub_bytes = hex::decode(&pub_hex).map_err(|e| format!("Hex: {}", e))?;
-
-        if pub_bytes.len() == 32 {
+    if let Ok((pub_hex, priv_hex)) = result {
+        let pub_bytes = hex::decode(&pub_hex).unwrap_or_default();
+        let priv_bytes = hex::decode(&priv_hex).unwrap_or_default();
+        if pub_bytes.len() == 32 && priv_bytes.len() == 32 {
             let mut pub_arr = [0u8; 32];
             pub_arr.copy_from_slice(&pub_bytes);
-
-            // ⚠️ Pour l'instant on génère une nouvelle clé privée à chaque fois
-            // (à améliorer plus tard avec déchiffrement AES)
-            let kp = crypto::generate_keypair();
-            return Ok((kp.public_key, kp.private_key));
+            let mut priv_arr = [0u8; 32];
+            priv_arr.copy_from_slice(&priv_bytes);
+            return Ok((pub_arr, priv_arr));
         }
+        // Ligne corrompue → on régénère proprement ci-dessous.
     }
 
-    // Créer une nouvelle clé
+    // Créer une nouvelle paire et la persister (publique + privée).
     let kp = crypto::generate_keypair();
     let pub_hex = hex::encode(&kp.public_key);
-
-    // Chiffrer la privée avec un sel fixe (à améliorer)
-    let salt = "uq_treasury_salt_v1";
-    let priv_enc = hex::encode(&kp.private_key); // ⚠️ À améliorer : chiffrer vraiment
+    let priv_hex = hex::encode(&kp.private_key);
 
     let now = chrono::Utc::now().timestamp();
 
     conn.execute(
         "INSERT OR REPLACE INTO treasury (id, public_key, encrypted_private_key, salt, created_at, updated_at)
          VALUES (1, ?1, ?2, ?3, ?4, ?4)",
-        params![pub_hex, priv_enc, salt, now],
+        params![pub_hex, priv_hex, "uq_treasury_salt_v1", now],
     ).map_err(|e| e.to_string())?;
 
     eprintln!("🔑 Clé Trésor créée : {}", pub_hex);

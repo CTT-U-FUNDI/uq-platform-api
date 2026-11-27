@@ -1,0 +1,142 @@
+🚀 UQ PLATFORM — Démarrage...
+🧠 Bus de moteurs initialisé (quota 100 Mo)
+💱 Moteur de taux démarré (14 sources déclarées, tick 60 s)
+📦 Base JSON initialisée
+🎵 PlayerState initialisé
+🔐 MiniServerState initialisé
+🌐 P2pState initialisé (UDP sur 0.0.0.0:5001)
+🪟 Robinet de présence des vitrines démarré (tick 60 s)
+🌐 Serveur sur http://0.0.0.0:5000
+🔒 Allowed origins: ["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:3000", "http://127.0.0.1:3000"]
+💱 Moteur de taux : 185 devises agrégées depuis 6 source(s) [multi_sources]
+   CDF = 2258.86 via bcc (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 6 source(s) [stale] — périmé depuis 11 s
+   CDF = 2258.86 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 2 source(s) [multi_sources]
+   CDF = 2262.25 via er-api (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via er-api (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 2 source(s) [multi_sources]
+   CDF = 2262.25 via er-api (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via er-api (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 4 source(s) [multi_sources]
+   CDF = 2262.25 via er-api (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via er-api (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [stale] — périmé depuis 60 s
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [stale] — périmé depuis 60 s
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 5 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 5 source(s) [stale] — périmé depuis 60 s
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [stale] — périmé depuis 60 s
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 4 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [stale] — périmé depuis 60 s
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [stale] — périmé depuis 60 s
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 5 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 5 source(s) [stale] — périmé depuis 55 s
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 5 source(s) [stale] — périmé depuis 115 s
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [stale] — périmé depuis 60 s
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 4 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [stale] — périmé depuis 60 s
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [stale] — périmé depuis 60 s
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 5 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 5 source(s) [stale] — périmé depuis 60 s
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [stale] — périmé depuis 60 s
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 4 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [stale] — périmé depuis 60 s
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [stale] — périmé depuis 60 s
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 5 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 5 source(s) [stale] — périmé depuis 60 s
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [stale] — périmé depuis 60 s
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 4 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [stale] — périmé depuis 60 s
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [stale] — périmé depuis 60 s
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 5 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 5 source(s) [stale] — périmé depuis 60 s
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [stale] — périmé depuis 60 s
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 4 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [stale] — périmé depuis 60 s
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [stale] — périmé depuis 60 s
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 5 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 5 source(s) [stale] — périmé depuis 60 s
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [stale] — périmé depuis 60 s
+   CDF = 2262.25 via stale (origines : er-api)

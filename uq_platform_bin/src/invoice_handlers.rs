@@ -8,8 +8,13 @@ use printpdf::*;
 use rusqlite::params;
 use serde_json::json;
 
-/// GET /api/invoices
-pub async fn invoices_list() -> HttpResponse {
+/// GET /api/invoices — liste globale : réservée à l'owner.
+pub async fn invoices_list(req: actix_web::HttpRequest) -> HttpResponse {
+    // 🔐 SÉCURITÉ — la liste exhaustive des factures n'est pas publique.
+    if let Err(r) = crate::auth_guard::exiger_owner(&req) {
+        return r;
+    }
+
     let db_path = "uq_index.db";
     let conn = match rusqlite::Connection::open(db_path) {
         Ok(c) => c,
@@ -68,9 +73,10 @@ pub async fn invoices_list() -> HttpResponse {
 /// GET /api/invoices/{id}
 pub async fn invoice_get(req: actix_web::HttpRequest, path: web::Path<String>) -> HttpResponse {
     // 🔐 SÉCURITÉ (vague 1) — USER : JWT obligatoire
-    if let Err(r) = crate::auth_guard::exiger_auth(&req) {
-        return r;
-    }
+    let claims = match crate::auth_guard::exiger_auth(&req) {
+        Ok(c) => c,
+        Err(r) => return r,
+    };
 
     let invoice_id = path.into_inner();
     let db_path = "uq_index.db";
@@ -124,10 +130,24 @@ pub async fn invoice_get(req: actix_web::HttpRequest, path: web::Path<String>) -
     );
 
     match result {
-        Ok(data) => HttpResponse::Ok().json(json!({
-            "status": "success",
-            "invoice": data
-        })),
+        Ok(data) => {
+            // 🔐 Propriété : seul un participant à la facture (ou l'owner)
+            // peut la lire — jamais un tiers authentifié.
+            let moi = claims.sub.as_str();
+            let owner = moi == "UQ-00000001";
+            let from = data["from_user"].as_str().unwrap_or("");
+            let to = data["to_user"].as_str().unwrap_or("");
+            if !owner && from != moi && to != moi {
+                return HttpResponse::Forbidden().json(json!({
+                    "status": "error",
+                    "message": "Facture réservée à ses participants"
+                }));
+            }
+            HttpResponse::Ok().json(json!({
+                "status": "success",
+                "invoice": data
+            }))
+        }
         Err(_) => HttpResponse::NotFound().json(json!({
             "status": "error",
             "message": "Facture introuvable"
@@ -139,9 +159,10 @@ pub async fn invoice_get(req: actix_web::HttpRequest, path: web::Path<String>) -
 /// Génère un PDF pour la facture
 pub async fn invoice_pdf(req: actix_web::HttpRequest, path: web::Path<String>) -> HttpResponse {
     // 🔐 SÉCURITÉ (vague 1) — USER : JWT obligatoire
-    if let Err(r) = crate::auth_guard::exiger_auth(&req) {
-        return r;
-    }
+    let claims = match crate::auth_guard::exiger_auth(&req) {
+        Ok(c) => c,
+        Err(r) => return r,
+    };
 
     let invoice_id = path.into_inner();
     let db_path = "uq_index.db";
@@ -198,6 +219,15 @@ pub async fn invoice_pdf(req: actix_web::HttpRequest, path: web::Path<String>) -
             }))
         }
     };
+
+    // 🔐 Propriété : seul un participant (ou l'owner) télécharge le PDF.
+    let moi = claims.sub.as_str();
+    if moi != "UQ-00000001" && from_user != moi && to_user != moi {
+        return HttpResponse::Forbidden().json(json!({
+            "status": "error",
+            "message": "Facture réservée à ses participants"
+        }));
+    }
 
     // Générer le PDF
     let (doc, page1, layer1) = PdfDocument::new("Facture UQ", Mm(210.0), Mm(297.0), "Layer 1");

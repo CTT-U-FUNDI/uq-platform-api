@@ -170,23 +170,55 @@ pub async fn get_receipt_png(path: web::Path<(String, i64)>) -> impl Responder {
 }
 
 /// GET /api/verify/receipt/{hash}
-/// Vérifie un reçu (JSON)
+/// Un hash seul ne suffit pas à vérifier un reçu : les métadonnées
+/// signées vivent dans le PNG. On redirige vers la vraie méthode.
 pub async fn verify_receipt_json(path: web::Path<String>) -> impl Responder {
     let hash = path.into_inner();
 
-    // ⚠️ TODO : Implémenter la vérification par hash
-    // Pour l'instant, on retourne une réponse basique
-
-    HttpResponse::Ok().json(json!({
-        "status": "success",
-        "hash": hash,
-        "valid": false,
-        "message": "Vérification par hash à implémenter"
+    HttpResponse::BadRequest().json(json!({
+        "status": "error",
+        "code": "PNG_REQUIS",
+        "message": "La vérification exige le fichier PNG du reçu (métadonnées signées embarquées).",
+        "hash_recu": hash,
+        "comment_verifier": "POST /api/verify/receipt avec le PNG en body (application/octet-stream)"
     }))
 }
 
-/// GET /verify/{hash}
-/// Page HTML de vérification
+/// POST /api/verify/receipt
+/// Vérifie un reçu PNG : le body est le fichier image lui-même.
+pub async fn verify_receipt_upload(body: web::Bytes) -> impl Responder {
+    // Garde-fou : un PNG de reçu fait quelques centaines de Ko.
+    // 20 Mo laisse de la marge sans ouvrir la porte à l'abus.
+    if body.is_empty() || body.len() > 20 * 1024 * 1024 {
+        return HttpResponse::BadRequest().json(json!({
+            "status": "error",
+            "code": "PNG_INVALIDE",
+            "message": "Envoyez le fichier PNG du reçu en body brut (max 20 Mo)."
+        }));
+    }
+
+    // Garde-fouPNG : on vérifie la signature PNG avant de parser les chunks.
+    if body.len() < 8 || &body[..8] != b"\x89PNG\r\n\x1a\n" {
+        return HttpResponse::BadRequest().json(json!({
+            "status": "error",
+            "code": "PAS_UN_PNG",
+            "message": "Le fichier envoyé n'est pas un PNG."
+        }));
+    }
+
+    let result = verifier::verify_receipt_png(&body);
+    HttpResponse::Ok().json(json!({
+        "status": if result.valid { "success" } else { "error" },
+        "valid": result.valid,
+        "error": result.error,
+        "verified_at": result.verified_at,
+        "receipt": result.data,
+    }))
+}
+
+/// GET /verify/{hash} — et /verify
+/// Page HTML de vérification : l'utilisateur dépose son PNG,
+/// le navigateur l'envoie à POST /api/verify/receipt.
 pub async fn verify_receipt_html(path: web::Path<String>) -> impl Responder {
     let hash = path.into_inner();
 
@@ -195,6 +227,7 @@ pub async fn verify_receipt_html(path: web::Path<String>) -> impl Responder {
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Vérification de reçu UQ</title>
     <style>
         body {{
@@ -203,36 +236,107 @@ pub async fn verify_receipt_html(path: web::Path<String>) -> impl Responder {
             font-family: -apple-system, sans-serif;
             display: flex;
             justify-content: center;
-            align-items: center;
+            align-items: flex-start;
             min-height: 100vh;
             margin: 0;
+            padding: 24px;
         }}
         .card {{
             background: #1A1A24;
-            padding: 40px;
+            padding: 32px;
             border-radius: 20px;
             border: 1px solid #2A2A38;
-            max-width: 500px;
-            text-align: center;
+            max-width: 560px;
+            width: 100%;
         }}
-        h1 {{ color: #FFD700; }}
+        h1 {{ color: #FFD700; margin-top: 0; }}
         .hash {{
             font-family: monospace;
             background: #252533;
             padding: 10px;
             border-radius: 8px;
-            margin: 20px 0;
+            margin: 12px 0;
             word-break: break-all;
+            font-size: 12px;
+            color: #8E8E9A;
         }}
+        input[type=file] {{ width: 100%; margin: 16px 0; }}
+        button {{
+            background: #FFD700; color: #0A0A0F; border: 0;
+            padding: 12px 24px; border-radius: 10px;
+            font-weight: 700; cursor: pointer; width: 100%;
+        }}
+        button:disabled {{ opacity: .5; cursor: wait; }}
+        #resultat {{ margin-top: 20px; display: none; }}
+        .ok {{ border-left: 4px solid #34D399; }}
+        .ko {{ border-left: 4px solid #F87171; }}
+        .info {{ background: #252533; padding: 12px; border-radius: 8px;
+                 font-size: 13px; line-height: 1.6; }}
+        .info b {{ color: #FFD700; }}
     </style>
 </head>
 <body>
     <div class="card">
-        <h1>🔍 Vérification de reçu</h1>
-        <div class="hash">{}</div>
-        <p>⚠️ Vérification à implémenter</p>
-        <p style="color: #8E8E9A; font-size: 14px;">UQ Platform — Reçus signés Ed25519</p>
+        <h1>🔍 Vérification de reçu UQ</h1>
+        <p style="color:#8E8E9A;font-size:14px">
+            Déposez le fichier PNG du reçu. Sa signature Ed25519 et son
+            empreinte SHA-256 seront vérifiés par le Trésor UQ.
+        </p>
+        <div class="hash">Référence : {}</div>
+        <input type="file" id="png" accept="image/png,.png">
+        <button id="verifier" onclick="verifier()">Vérifier le reçu</button>
+        <div id="resultat"></div>
+        <p style="color:#8E8E9A;font-size:12px;margin-top:24px">
+            UQ Platform — Reçus signés Ed25519, infalsifiables.
+        </p>
     </div>
+    <script>
+    async function verifier() {{
+        const input = document.getElementById('png');
+        const res = document.getElementById('resultat');
+        const btn = document.getElementById('verifier');
+        if (!input.files.length) {{
+            res.style.display = 'block';
+            res.className = 'ko info';
+            res.textContent = 'Choisissez d\'abord un fichier PNG.';
+            return;
+        }}
+        btn.disabled = true;
+        res.style.display = 'block';
+        res.className = 'info';
+        res.textContent = 'Vérification en cours…';
+        try {{
+            const r = await fetch('/api/verify/receipt', {{
+                method: 'POST',
+                headers: {{ 'Content-Type': 'application/octet-stream' }},
+                body: input.files[0]
+            }});
+            const j = await r.json();
+            if (j.valid) {{
+                const d = j.receipt || {{}};
+                res.className = 'ok info';
+                res.innerHTML =
+                    '<b>✅ REÇU AUTHENTIQUE</b><br>' +
+                    'Référence : ' + (d.reference || '—') + '<br>' +
+                    'De : ' + (d.sender_display || d.sender_uq || '—') +
+                    ' → À : ' + (d.recipient_display || d.recipient_uq || '—') + '<br>' +
+                    'Montant : ' + (d.amount_borb != null ? d.amount_borb : '—') + ' BORB' +
+                    (d.amount_usd != null ? ' (' + d.amount_usd.toFixed(2) + ' USD)' : '') + '<br>' +
+                    'Statut : ' + (d.status || '—') + '<br>' +
+                    'Vérifié le : ' + new Date(j.verified_at * 1000).toLocaleString('fr-FR');
+            }} else {{
+                res.className = 'ko info';
+                res.innerHTML = '<b>❌ REÇU INVALIDE</b><br>' +
+                    (j.error || 'Signature ou empreinte incorrecte — le reçu a pu être modifié.');
+            }}
+        }} catch (e) {{
+            res.className = 'ko info';
+            res.textContent = 'Erreur réseau : ' + e.message;
+        }} finally {{
+            btn.disabled = false;
+        }}
+    }}
+    </script>
 </body>
 </html>"#,
         hash

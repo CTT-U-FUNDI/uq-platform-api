@@ -321,8 +321,11 @@ pub fn generate_receipt_png(data: &ReceiptData) -> Result<RgbaImage, String> {
     let qr_x = (WIDTH - PADDING - qr_size - 40) as i64;
     let qr_y = (HEIGHT - PADDING - qr_size - 80) as i64;
 
+    let base_url = std::env::var("UQ_PUBLIC_URL")
+        .unwrap_or_else(|_| "http://localhost:5000".to_string());
     let verify_url = format!(
-        "http://localhost:5000/verify/{}",
+        "{}/verify/{}",
+        base_url.trim_end_matches('/'),
         if data.tx_hash.len() >= 16 {
             &data.tx_hash[..16]
         } else {

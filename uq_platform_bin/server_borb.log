@@ -1,0 +1,496 @@
+✅ .env chargé depuis: C:\Users\destin\Desktop\UQ_Platform\uq_platform_bin\.env
+✅ OWNER_UNLOCK_CODE trouvé
+🚀 UQ PLATFORM — Démarrage...
+[OK] Migration profil : 15 colonnes ajoutees (ou deja presentes)
+✅ Migration uq_index OK
+🧠 Bus de moteurs initialisé (quota 100 Mo)
+💱 Moteur de taux démarré (14 sources déclarées, tick 60 s)
+📦 Base JSON initialisée
+🎵 PlayerState initialisé
+🔐 MiniServerState initialisé
+🌐 P2pState initialisé (UDP sur 0.0.0.0:5001)
+🪟 Robinet de présence des vitrines démarré (tick 60 s)
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+  👻 UQ-123456789 : aucun cadenas structurel en base — wallet non cree
+  👻 UQ-230227370 : aucun cadenas structurel en base — wallet non cree
+  👻 UQ-732223869 : aucun cadenas structurel en base — wallet non cree
+👑 KYC owner auto-valide (UQ-00000001) — cadenas ouvert
+🌐 Serveur sur http://0.0.0.0:5000
+🔒 Allowed origins: ["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:3000", "http://127.0.0.1:3000"]
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 6 source(s) [multi_sources]
+   CDF = 2258.86 via bcc (origines : er-api)
+💱 Moteur de taux : 185 devises agrégées depuis 6 source(s) [stale] — périmé depuis 12 s
+   CDF = 2258.86 via stale (origines : er-api)
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+💱 Moteur de taux : 185 devises agrégées depuis 2 source(s) [multi_sources]
+   CDF = 2262.25 via er-api (origines : er-api)
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via er-api (origines : er-api)
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+💱 Moteur de taux : 185 devises agrégées depuis 2 source(s) [multi_sources]
+   CDF = 2262.25 via er-api (origines : er-api)
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via er-api (origines : er-api)
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+💱 Moteur de taux : 185 devises agrégées depuis 2 source(s) [multi_sources]
+   CDF = 2262.25 via er-api (origines : er-api)
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via er-api (origines : er-api)
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [stale] — périmé depuis 60 s
+   CDF = 2262.25 via stale (origines : er-api)
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [stale] — périmé depuis 60 s
+   CDF = 2262.25 via stale (origines : er-api)
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 5 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 5 source(s) [stale] — périmé depuis 60 s
+   CDF = 2262.25 via stale (origines : er-api)
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [stale] — périmé depuis 59 s
+   CDF = 2262.25 via stale (origines : er-api)
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 4 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [stale] — périmé depuis 59 s
+   CDF = 2262.25 via stale (origines : er-api)
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [stale] — périmé depuis 59 s
+   CDF = 2262.25 via stale (origines : er-api)
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 5 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 5 source(s) [stale] — périmé depuis 60 s
+   CDF = 2262.25 via stale (origines : er-api)
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 5 source(s) [stale] — périmé depuis 119 s
+   CDF = 2262.25 via stale (origines : er-api)
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 2 source(s) [multi_sources]
+   CDF = 2262.25 via er-api (origines : er-api)
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 2 source(s) [stale] — périmé depuis 59 s
+   CDF = 2262.25 via stale (origines : er-api)
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 5 source(s) [multi_sources]
+   CDF = 2262.25 via er-api (origines : er-api)
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 2 source(s) [multi_sources]
+   CDF = 2262.25 via er-api (origines : er-api)
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 2 source(s) [stale] — périmé depuis 59 s
+   CDF = 2262.25 via stale (origines : er-api)
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ [OWNER-GUARD] Owner OK : UQ-00000001 → /api/distribution/delis
+✅ [OWNER-GUARD] Owner OK : UQ-00000001 → /api/distribution/treasury
+✅ [OWNER-GUARD] Owner OK : UQ-00000001 → /api/distribution/delis
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ [OWNER-GUARD] Owner OK : UQ-00000001 → /api/distribution/treasury
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via er-api (origines : er-api)
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 2 source(s) [multi_sources]
+   CDF = 2262.25 via er-api (origines : er-api)
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via er-api (origines : er-api)
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 4 source(s) [multi_sources]
+   CDF = 2262.25 via er-api (origines : er-api)
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via er-api (origines : er-api)
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [stale] — périmé depuis 59 s
+   CDF = 2262.25 via stale (origines : er-api)
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [stale] — périmé depuis 119 s
+   CDF = 2262.25 via stale (origines : er-api)
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [stale] — périmé depuis 60 s
+   CDF = 2262.25 via stale (origines : er-api)
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 4 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+✅ [OWNER-GUARD] Owner OK : UQ-00000001 → /api/distribution/delis
+[SWITCH] Header X-Switch-From detecte pour UQ-230354360 -> bascule owner
+[CIRCLE] Bascule autorisee pour UQ-230354360 (X-Switch-From owner)
+🔓 Étape 1 OK pour UQ-230354360 (USER) — step=2, owner=false
+🔐 Étape 2 OK pour UQ-230354360 → step 3 (USER)
+⚠️  Purge au login de UQ-230354360 impossible : no such column: borb_id in 
+        CREATE INDEX IF NOT EXISTS idx_tx_borb ON transactions(borb_id);
+
+        -- Réclamations UBI : créée ICI pour que TOUS les comptes l'aient
+        -- (avant, elle n'apparaissait qu'à la première réclamation, ce qui
+        --  laissait 8 comptes migrés sans cette table).
+        CREATE TABLE IF NOT EXISTS ubi_claims (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            amount INTEGER NOT NULL,
+            claimed_at INTEGER NOT NULL
+        );
+         at offset 64
+✅ CONNEXION USER RÉUSSIE pour UQ-230354360
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+✅ [OWNER-GUARD] Route générique OK : UQ-230354360 → /api/distribution/treasury
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 4 source(s) [stale] — périmé depuis 61 s
+   CDF = 2262.25 via stale (origines : er-api)
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+   ✅ transactions : 2 colonne(s) ajoutée(s)
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [stale] — périmé depuis 59 s
+   CDF = 2262.25 via stale (origines : er-api)
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 3 source(s) [stale] — périmé depuis 119 s
+   CDF = 2262.25 via stale (origines : er-api)
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 4 source(s) [multi_sources]
+   CDF = 2262.25 via stale (origines : er-api)
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+💱 Moteur de taux : 185 devises agrégées depuis 4 source(s) [stale] — périmé depuis 60 s
+   CDF = 2262.25 via stale (origines : er-api)
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+✅ BlockOrb global chargé : 25 comptes, 6 cases
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53
+SNAPSHOT OK: wal.meta mis à jour avec seq = 53

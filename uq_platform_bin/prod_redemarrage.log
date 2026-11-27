@@ -1,0 +1,93 @@
+🚀 UQ PLATFORM — Démarrage...
+🧠 Bus de moteurs initialisé (quota 100 Mo)
+💱 Moteur de taux démarré (14 sources déclarées, tick 60 s)
+📦 Base JSON initialisée
+🎵 PlayerState initialisé
+🔐 MiniServerState initialisé
+🌐 P2pState initialisé (UDP sur 0.0.0.0:5001)
+🌐 Serveur sur http://0.0.0.0:5000
+🔒 Allowed origins: ["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:3000", "http://127.0.0.1:3000"]
+💱 Moteur de taux : 183 devises agrégées depuis 4 source(s) [multi_sources]
+   CDF = 2261.56 via bcc (origines : er-api)
+💱 Moteur de taux : 1 devises agrégées depuis 0 source(s) [aucune]
+💱 Moteur de taux : 166 devises agrégées depuis 2 source(s) [multi_sources]
+   CDF = 2309.33 via er-api (origines : er-api)
+💱 Moteur de taux : 183 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2309.33 via er-api (origines : er-api)
+💱 Moteur de taux : 166 devises agrégées depuis 2 source(s) [multi_sources]
+   CDF = 2309.33 via er-api (origines : er-api)
+💱 Moteur de taux : 183 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2309.33 via er-api (origines : er-api)
+💱 Moteur de taux : 169 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2309.33 via er-api (origines : er-api)
+💱 Moteur de taux : 18 devises agrégées depuis 3 source(s) [multi_sources]
+💱 Moteur de taux : 1 devises agrégées depuis 2 source(s) [multi_sources]
+💱 Moteur de taux : 1 devises agrégées depuis 0 source(s) [aucune]
+💱 Moteur de taux : 1 devises agrégées depuis 0 source(s) [aucune]
+💱 Moteur de taux : 1 devises agrégées depuis 0 source(s) [aucune]
+💱 Moteur de taux : 166 devises agrégées depuis 2 source(s) [multi_sources]
+   CDF = 2309.33 via er-api (origines : er-api)
+💱 Moteur de taux : 18 devises agrégées depuis 2 source(s) [multi_sources]
+💱 Moteur de taux : 1 devises agrégées depuis 2 source(s) [multi_sources]
+💱 Moteur de taux : 18 devises agrégées depuis 3 source(s) [multi_sources]
+💱 Moteur de taux : 1 devises agrégées depuis 2 source(s) [multi_sources]
+💱 Moteur de taux : 18 devises agrégées depuis 3 source(s) [multi_sources]
+💱 Moteur de taux : 1 devises agrégées depuis 0 source(s) [aucune]
+💱 Moteur de taux : 1 devises agrégées depuis 1 source(s) [source_unique]
+💱 Moteur de taux : 18 devises agrégées depuis 3 source(s) [multi_sources]
+💱 Moteur de taux : 4 devises agrégées depuis 3 source(s) [multi_sources]
+💱 Moteur de taux : 18 devises agrégées depuis 3 source(s) [multi_sources]
+💱 Moteur de taux : 1 devises agrégées depuis 2 source(s) [multi_sources]
+💱 Moteur de taux : 18 devises agrégées depuis 3 source(s) [multi_sources]
+💱 Moteur de taux : 1 devises agrégées depuis 2 source(s) [multi_sources]
+💱 Moteur de taux : 20 devises agrégées depuis 4 source(s) [multi_sources]
+💱 Moteur de taux : 1 devises agrégées depuis 2 source(s) [multi_sources]
+💱 Moteur de taux : 18 devises agrégées depuis 3 source(s) [multi_sources]
+💱 Moteur de taux : 166 devises agrégées depuis 2 source(s) [multi_sources]
+   CDF = 2309.33 via er-api (origines : er-api)
+💱 Moteur de taux : 166 devises agrégées depuis 2 source(s) [multi_sources]
+   CDF = 2309.33 via er-api (origines : er-api)
+💱 Moteur de taux : 166 devises agrégées depuis 2 source(s) [multi_sources]
+   CDF = 2309.33 via er-api (origines : er-api)
+💱 Moteur de taux : 183 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2309.33 via er-api (origines : er-api)
+💱 Moteur de taux : 166 devises agrégées depuis 2 source(s) [multi_sources]
+   CDF = 2309.33 via er-api (origines : er-api)
+💱 Moteur de taux : 47 devises agrégées depuis 3 source(s) [multi_sources]
+💱 Moteur de taux : 1 devises agrégées depuis 2 source(s) [multi_sources]
+💱 Moteur de taux : 18 devises agrégées depuis 3 source(s) [multi_sources]
+💱 Moteur de taux : 1 devises agrégées depuis 2 source(s) [multi_sources]
+💱 Moteur de taux : 18 devises agrégées depuis 2 source(s) [multi_sources]
+💱 Moteur de taux : 1 devises agrégées depuis 2 source(s) [multi_sources]
+💱 Moteur de taux : 18 devises agrégées depuis 3 source(s) [multi_sources]
+💱 Moteur de taux : 1 devises agrégées depuis 2 source(s) [multi_sources]
+💱 Moteur de taux : 18 devises agrégées depuis 3 source(s) [multi_sources]
+💱 Moteur de taux : 1 devises agrégées depuis 2 source(s) [multi_sources]
+💱 Moteur de taux : 1 devises agrégées depuis 0 source(s) [aucune]
+💱 Moteur de taux : 1 devises agrégées depuis 2 source(s) [multi_sources]
+💱 Moteur de taux : 20 devises agrégées depuis 4 source(s) [multi_sources]
+💱 Moteur de taux : 1 devises agrégées depuis 2 source(s) [multi_sources]
+💱 Moteur de taux : 18 devises agrégées depuis 3 source(s) [multi_sources]
+💱 Moteur de taux : 1 devises agrégées depuis 2 source(s) [multi_sources]
+💱 Moteur de taux : 183 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2309.33 via er-api (origines : er-api)
+💱 Moteur de taux : 169 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2309.33 via er-api (origines : er-api)
+💱 Moteur de taux : 183 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2309.33 via er-api (origines : er-api)
+💱 Moteur de taux : 166 devises agrégées depuis 2 source(s) [multi_sources]
+   CDF = 2309.33 via er-api (origines : er-api)
+💱 Moteur de taux : 183 devises agrégées depuis 3 source(s) [multi_sources]
+   CDF = 2309.33 via er-api (origines : er-api)
+💱 Moteur de taux : 30 devises agrégées depuis 2 source(s) [multi_sources]
+💱 Moteur de taux : 20 devises agrégées depuis 4 source(s) [multi_sources]
+💱 Moteur de taux : 1 devises agrégées depuis 2 source(s) [multi_sources]
+💱 Moteur de taux : 18 devises agrégées depuis 3 source(s) [multi_sources]
+💱 Moteur de taux : 1 devises agrégées depuis 2 source(s) [multi_sources]
+💱 Moteur de taux : 18 devises agrégées depuis 3 source(s) [multi_sources]
+💱 Moteur de taux : 1 devises agrégées depuis 0 source(s) [aucune]
+💱 Moteur de taux : 18 devises agrégées depuis 3 source(s) [multi_sources]
+💱 Moteur de taux : 1 devises agrégées depuis 2 source(s) [multi_sources]
+💱 Moteur de taux : 1 devises agrégées depuis 2 source(s) [multi_sources]
+💱 Moteur de taux : 1 devises agrégées depuis 2 source(s) [multi_sources]
+💱 Moteur de taux : 1 devises agrégées depuis 0 source(s) [aucune]

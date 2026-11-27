@@ -107,6 +107,10 @@ pub fn configure_routes(cfg: &mut web::ServiceConfig) {
             web::post().to(crate::binaire_handlers::revoquer_cle),
         )
         .route(
+            "/api/verify/receipt",
+            web::post().to(crate::receipt::routes::verify_receipt_upload),
+        )
+        .route(
             "/api/verify/receipt/{hash}",
             web::get().to(crate::receipt::routes::verify_receipt_json),
         )
@@ -831,6 +835,23 @@ pub fn configure_routes(cfg: &mut web::ServiceConfig) {
         .route("/api/mesh/routing", web::get().to(mesh_routing))
         .route("/api/mesh/route", web::get().to(mesh_route))
         .route("/api/mesh/sellers", web::get().to(mesh_sellers))
+        // ===== MESH DIRECTORY — esclaves 4G (annonce/découverte/rencontre) =====
+        .route(
+            "/api/mesh/annonce",
+            web::post().to(crate::mesh_directory::annonce_upsert),
+        )
+        .route(
+            "/api/mesh/annonces",
+            web::get().to(crate::mesh_directory::annonces_liste),
+        )
+        .route(
+            "/api/mesh/rendezvous",
+            web::get().to(crate::mesh_directory::rendezvous),
+        )
+        .route(
+            "/api/mesh/quitter",
+            web::post().to(crate::mesh_directory::annonce_quitter),
+        )
         // ===== BUS DE MOTEURS P2P =====
         .route(
             "/api/engines/etat",
@@ -1238,6 +1259,11 @@ pub fn configure_routes(cfg: &mut web::ServiceConfig) {
         // ===== ZANDO ÉLÉMENTS (6 routes) =====
         .route("/api/zando/item/create", web::post().to(zando_item_create))
         .route("/api/zando/items", web::get().to(zando_items_list))
+        // Moteur de recommandation : AVANT {shop_id} pour ne pas être capté par lui.
+        .route(
+            "/api/zando/items/recommandes",
+            web::get().to(crate::recommandation::recommande),
+        )
         .route("/api/zando/items/{shop_id}", web::get().to(zando_items_get))
         .route(
             "/api/zando/analytics/{shop_id}",

@@ -1,33 +1,66 @@
-﻿use actix_web::{web, HttpResponse};
+﻿// Handlers store/retrieve adossés au vrai DbP2p.
+// Utilisés si on monte ces routes dans un serveur existant —
+// sinon préférer mini_server.rs qui expose déjà /fragment.
+use crate::db_p2p::DbP2p;
+use actix_web::{web, HttpResponse};
 use serde::{Deserialize, Serialize};
+use std::sync::{Arc, Mutex};
 
 #[derive(Deserialize)]
 pub struct StoreRequest {
-    pub proof_hash: String,
-    pub proof_data: String,
-    pub metadata: String,
+    /// Blob chiffré encodé (base64/hex selon l'appelant)
+    pub fragment_hex: String,
+    #[serde(default)]
+    pub deposant: Option<String>,
 }
 
 #[derive(Serialize)]
 pub struct StoreResponse {
     pub stored: bool,
-    pub locations: Vec<String>,
+    pub id: String,
 }
 
 #[derive(Deserialize)]
 pub struct RetrieveRequest {
-    pub proof_hash: String,
+    pub id: String,
 }
 
 #[derive(Serialize)]
 pub struct RetrieveResponse {
-    pub proof_data: String,
+    pub fragment_hex: String,
 }
 
-pub async fn store(_body: web::Json<StoreRequest>) -> HttpResponse {
-    HttpResponse::Ok().json(StoreResponse { stored: true, locations: vec!["node1".into(), "node2".into(), "node3".into()] })
+type Etat = web::Data<Arc<Mutex<DbP2p>>>;
+
+pub async fn store(
+    etat: Etat,
+    body: web::Json<StoreRequest>,
+) -> HttpResponse {
+    let fragment = match hex::decode(&body.fragment_hex) {
+        Ok(f) => f,
+        Err(_) => {
+            return HttpResponse::BadRequest()
+                .json(serde_json::json!({"stored": false, "erreur": "hex invalide"}))
+        }
+    };
+    let mut db = etat.lock().unwrap();
+    match db.store(fragment, body.deposant.clone(), None) {
+        Ok(id) => HttpResponse::Ok().json(StoreResponse { stored: true, id }),
+        Err(e) => HttpResponse::InsufficientStorage()
+            .json(StoreResponse { stored: false, id: e }),
+    }
 }
 
-pub async fn retrieve(body: web::Json<RetrieveRequest>) -> HttpResponse {
-    HttpResponse::Ok().json(RetrieveResponse { proof_data: format!("data-for-{}", body.proof_hash) })
+pub async fn retrieve(
+    etat: Etat,
+    body: web::Json<RetrieveRequest>,
+) -> HttpResponse {
+    let db = etat.lock().unwrap();
+    match db.retrieve(&body.id) {
+        Ok(blob) => HttpResponse::Ok().json(RetrieveResponse {
+            fragment_hex: hex::encode(blob),
+        }),
+        Err(_) => HttpResponse::NotFound()
+            .json(serde_json::json!({"erreur": "fragment inconnu"})),
+    }
 }

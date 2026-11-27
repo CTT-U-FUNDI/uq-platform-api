@@ -249,7 +249,7 @@ pub fn liberer(
     let vendeur_deja_debite = historique_existe(&db_vendeur, TX_VENTE_P2P, &memo);
     let acheteur_deja_credite = historique_existe(&db_acheteur, TX_ACHAT_P2P, &memo);
     if vendeur_deja_debite && acheteur_deja_credite {
-        terminer_journal(&journal, commande_id, horodatage)?;
+        terminer_journal(&journal, commande_id, vendeur, acheteur, points, horodatage)?;
         return Ok(());
     }
     if vendeur_deja_debite != acheteur_deja_credite {
@@ -274,7 +274,7 @@ pub fn liberer(
                 horodatage,
             )?;
         }
-        terminer_journal(&journal, commande_id, horodatage)?;
+        terminer_journal(&journal, commande_id, vendeur, acheteur, points, horodatage)?;
         return Ok(());
     }
 
@@ -349,7 +349,7 @@ pub fn liberer(
                 );
                 return Err(ErreurEscrow::Ecriture(e.to_string()));
             }
-            terminer_journal(&journal, commande_id, horodatage)?;
+            terminer_journal(&journal, commande_id, vendeur, acheteur, points, horodatage)?;
             Ok(())
         }
 
@@ -377,6 +377,9 @@ fn historique_existe(conn: &Connection, tx_type: &str, memo: &str) -> bool {
 fn terminer_journal(
     conn: &Connection,
     commande_id: i64,
+    vendeur: &str,
+    acheteur: &str,
+    points: i64,
     horodatage: i64,
 ) -> Result<(), ErreurEscrow> {
     conn.execute(
@@ -385,7 +388,24 @@ fn terminer_journal(
         params![commande_id, horodatage],
     )
     .map(|_| ())
-    .map_err(|e| ErreurEscrow::Ecriture(e.to_string()))
+    .map_err(|e| ErreurEscrow::Ecriture(e.to_string()))?;
+
+    // 📄 Facture BORB de la libération escrow — best-effort,
+    //    idempotente via invoice_id = INV-P2P-{commande}.
+    crate::invoice_store::enregistrer(
+        &format!("INV-P2P-{}", commande_id),
+        &format!("P2P-{}", commande_id),
+        "escrow_p2p",
+        Some("Libération escrow P2P"),
+        Some(vendeur),
+        Some(acheteur),
+        points as f64 / POINTS_PAR_BORB as f64,
+        0.0,
+        None,
+        Some(&format!("p2p-order-{}", commande_id)),
+        horodatage,
+    );
+    Ok(())
 }
 
 fn terminer_debit_vendeur(

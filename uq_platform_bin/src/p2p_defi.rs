@@ -132,7 +132,7 @@ mod tests {
             let defi = generer(1);
             assert_eq!(defi.code.chars().count(), LONGUEUR_CODE);
             for c in defi.code.chars() {
-                assert!(ALPHABET.contains(&c as u8), "signe hors alphabet : {}", c);
+                assert!(ALPHABET.contains(&((c as u32) as u8)), "signe hors alphabet : {}", c);
             }
             assert!(SIGNES.contains(&defi.signe.as_str()));
             vus.insert(defi.code);
