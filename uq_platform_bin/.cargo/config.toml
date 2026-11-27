@@ -1,9 +1,0 @@
-﻿[target.x86_64-pc-windows-gnu]
-linker = "C:\\ProgramData\\mingw64\\mingw64\\bin\\gcc.exe"
-ar = "C:\\ProgramData\\mingw64\\mingw64\\bin\\ar.exe"
-
-[env]
-CC = "C:\\ProgramData\\mingw64\\mingw64\\bin\\gcc.exe"
-CXX = "C:\\ProgramData\\mingw64\\mingw64\\bin\\g++.exe"
-AR = "C:\\ProgramData\\mingw64\\mingw64\\bin\\ar.exe"
-RANLIB = "C:\\ProgramData\\mingw64\\mingw64\\bin\\ranlib.exe"
