@@ -9,21 +9,25 @@ services:
     plan: free
     region: frankfurt
     healthCheckPath: /api/health
-    disk:
-      name: uq-data
-      mountPath: /data
-      sizeGB: 1
+    # DISQUE: indisponible en plan free — les DB vivent dans le conteneur
+    # (ephemere : reset a chaque redeploiement/restart). Upgrader en starter
+    # + decommenter le bloc disk ci-dessous pour la persistence.
+    # disk:
+    #   name: uq-data
+    #   mountPath: /data
+    #   sizeGB: 1
     envVars:
       - key: RUST_HOST
         value: 0.0.0.0
       - key: ALLOWED_ORIGINS
         value: https://uqplatform.com,https://www.uqplatform.com,http://localhost:5173
+      # Chemins relatifs au WORKDIR /app/uq_platform_bin (ephemeres en free)
       - key: UQ_DB_PATH
-        value: /data/uq_platform.db
+        value: data/uq_platform.db
       - key: UQ_INDEX_PATH
-        value: /data/uq_index.db
+        value: data/uq_index.db
       - key: UQ_DATA_DIR
-        value: /data/data
+        value: data/data
       # ---- Secrets : à renseigner dans le dashboard Render ----
       - key: JWT_SECRET
         sync: false
