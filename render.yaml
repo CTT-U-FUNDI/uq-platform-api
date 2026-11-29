@@ -28,6 +28,9 @@ services:
         value: data/uq_index.db
       - key: UQ_DATA_DIR
         value: data/data
+      # Firebase Phone Auth — verification des ID tokens cote /api/verify/firebase
+      - key: UQ_FIREBASE_PROJECT_ID
+        value: uq-platform-5596b
       # ---- Secrets : à renseigner dans le dashboard Render ----
       - key: JWT_SECRET
         sync: false
