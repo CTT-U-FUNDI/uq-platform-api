@@ -290,6 +290,33 @@ pub fn configure_routes(cfg: &mut web::ServiceConfig) {
         .route("/api/blockchain/info", web::get().to(blockchain_info))
         .route("/api/blockchain/supply", web::get().to(total_supply))
         .route("/api/account/create", web::post().to(account_create))
+        // ====================
+        // 🌍 GEOLOCK + OTP INSCRIPTION (ACCOUNT_V2_SPEC.md)
+        // ====================
+        .route(
+            "/api/geo/countries",
+            web::get().to(crate::geo_lock_handlers::geo_countries),
+        )
+        .route(
+            "/api/geo/regions",
+            web::get().to(crate::geo_lock_handlers::geo_regions),
+        )
+        .route(
+            "/api/geo/provinces",
+            web::get().to(crate::geo_lock_handlers::geo_provinces),
+        )
+        .route(
+            "/api/geo/cities",
+            web::get().to(crate::geo_lock_handlers::geo_cities),
+        )
+        .route(
+            "/api/otp/send",
+            web::post().to(crate::geo_lock_handlers::otp_send),
+        )
+        .route(
+            "/api/otp/verify",
+            web::post().to(crate::geo_lock_handlers::otp_verify),
+        )
         .route("/api/account/infos/{uq}", web::get().to(account_infos))
         // ====================
         // 📞 VÉRIFICATIONS — page de création et porte anti-robot

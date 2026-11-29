@@ -12,6 +12,8 @@ mod domain;
 mod frais_plateforme;
 mod firestore_sync;
 mod geo;
+mod geo_lock;
+mod geo_lock_handlers;
 mod guardian_routes;
 mod owner_guard;
 mod owner_routes;

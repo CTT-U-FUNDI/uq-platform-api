@@ -850,16 +850,167 @@ pub async fn account_create(
         }
     }
 
-    // Le code OTP confirme a l'ecran 5 attache le telephone verifie au compte.
+    // ===== ACCOUNT_V2 : mode geolock (nationalite/pays_residence/province/ville)
+    // Present seulement si le client envoie les champs geo — le flux legacy
+    // (sans nationalite) reste inchange.
+    let v2_geo = body.get("nationalite").and_then(|v| v.as_str()).is_some();
+
+    // Le code OTP confirme a l'ecran attache le telephone verifie au compte.
+    // ATTENTION : valeur_verifiee CONSOMME la preuve (usage unique) — on
+    // l'evalue une seule fois ici et on reutilise le resultat partout.
     let telephone_verifie = body
         .get("verification_telephone")
         .and_then(|v| v.as_str())
         .and_then(|jeton| {
             crate::verify_routes::valeur_verifiee(jeton, crate::verify_routes::Portee::Telephone)
         });
+
+    let mut geo_tel_e164: Option<String> = None;
+    let mut geo_ident_hash: Option<String> = None;
+    let mut geo_pays_res: Option<String> = None;
+    let mut geo_nationalite = String::new();
+    let mut geo_pays_naiss = String::new();
+    let mut geo_prov_id: i64 = 0;
+    let mut geo_ville_id: i64 = 0;
+    let mut geo_ne_etranger = false;
+    let mut geo_verdict = "clean".to_string();
+
+    if v2_geo {
+        // Consentement CGU obligatoire
+        let consent = body
+            .get("consentement_conditions")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        if !consent {
+            return HttpResponse::BadRequest().json(json!({
+                "status": "error",
+                "raison": "consentement_requis",
+                "message": "Tu dois accepter les conditions generales et la politique de confidentialite."
+            }));
+        }
+
+        let nationalite = body
+            .get("nationalite")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_uppercase();
+        let pays_res = body
+            .get("pays_residence")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_uppercase();
+        let pays_naiss = body
+            .get("pays_naissance")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_uppercase();
+        let ne_etranger = body
+            .get("ne_etranger")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+
+        // Pays ouverts
+        for (role, code) in [
+            ("nationalite", &nationalite),
+            ("residence", &pays_res),
+            ("naissance", &pays_naiss),
+        ] {
+            match crate::geo_lock::pays_enabled(code) {
+                Some(p) if p["enabled"].as_bool().unwrap_or(false) => {}
+                _ => {
+                    return HttpResponse::BadRequest().json(json!({
+                        "status": "error", "raison": "pays_ferme", "champ": role, "pays": code
+                    }))
+                }
+            }
+        }
+        // Nationalite = pays de naissance sauf etranger
+        if !ne_etranger && nationalite != pays_naiss {
+            return HttpResponse::BadRequest().json(json!({
+                "status": "error", "raison": "naissance_incoherente",
+                "message": "Coche « né à l'étranger » si ton pays de naissance diffère de ta nationalité."
+            }));
+        }
+
+        // Le champ province reste accepte pour les anciens clients ; les nouveaux
+        // formulaires peuvent nommer cette entite region_naissance_id.
+        let prov_id: i64 = body
+            .get("region_naissance_id")
+            .or_else(|| body.get("province_naissance_id"))
+            .and_then(|v| v.as_i64())
+            .unwrap_or(0);
+        let ville_id: i64 = body
+            .get("ville_naissance_id")
+            .and_then(|v| v.as_i64())
+            .unwrap_or(0);
+        if prov_id <= 0 || ville_id <= 0 {
+            return HttpResponse::BadRequest().json(json!({
+                "status": "error", "raison": "geo_requise",
+                "message": "Région/province et ville de naissance requises."
+            }));
+        }
+        if let Err(r) = crate::geo_lock::verify_geo_chain(&pays_naiss, prov_id, ville_id) {
+            return HttpResponse::BadRequest().json(json!({
+                "status": "error", "raison": r
+            }));
+        }
+
+        // Telephone : obligatoire + valide pour le pays de residence
+        let tel_saisie = input.telephone.clone().unwrap_or_default();
+        if tel_saisie.trim().is_empty() {
+            return HttpResponse::BadRequest().json(json!({
+                "status": "error", "raison": "telephone_requis"
+            }));
+        }
+        match crate::geo_lock::valider_telephone_pays(&pays_res, &tel_saisie) {
+            Ok((e164, _)) => {
+                // Unicite dure : le numero ne doit pas etre deja verrouille
+                if let Some(uq) = crate::geo_lock::telephone_deja_utilise(&e164) {
+                    return HttpResponse::Conflict().json(json!({
+                        "status": "error",
+                        "raison": "telephone_deja_utilise",
+                        "message": "Ce numéro est déjà associé à un compte UQ."
+                    }));
+                }
+                input.telephone = Some(e164.clone());
+                geo_tel_e164 = Some(e164);
+            }
+            Err(r) => {
+                return HttpResponse::BadRequest().json(json!({
+                    "status": "error", "raison": r
+                }))
+            }
+        }
+
+        geo_nationalite = nationalite.clone();
+        geo_pays_naiss = pays_naiss.clone();
+        geo_pays_res = Some(pays_res.clone());
+        geo_prov_id = prov_id;
+        geo_ville_id = ville_id;
+        geo_ne_etranger = ne_etranger;
+        geo_ident_hash = Some(crate::geo_lock::hash_identite(
+            &input.nom,
+            &input.prenom,
+            &input.date_naissance,
+            &input.lieu_naissance,
+            &nationalite,
+        ));
+
+        // OTP obligatoire en v2 : le jeton verification_telephone doit exister
+        if telephone_verifie.is_none() {
+            return HttpResponse::BadRequest().json(json!({
+                "status": "error",
+                "raison": "otp_requis",
+                "message": "Verification du telephone par code OTP requise."
+            }));
+        }
+    }
+
     if let Some(e164) = telephone_verifie {
         input.phone_verified = true;
-        input.recovery_phone = Some(e164);
+        if input.recovery_phone.is_none() {
+            input.recovery_phone = Some(e164);
+        }
     }
 
     // Preuve humaine obligatoire : la scène/Turnstile émet un pass à usage
@@ -899,32 +1050,61 @@ pub async fn account_create(
                     }
                 }
             }
+            // ===== ACCOUNT_V2 : verrouillage identite + geo =====
+            if v2_geo {
+                crate::geo_lock::enregistrer_geo(
+                    &account.uq_number,
+                    &geo_nationalite,
+                    geo_pays_res.as_deref().unwrap_or(""),
+                    &geo_pays_naiss,
+                    geo_prov_id,
+                    geo_ville_id,
+                    geo_ne_etranger,
+                );
+                geo_verdict = crate::geo_lock::verrouiller(
+                    &account.uq_number,
+                    geo_tel_e164.as_deref(),
+                    geo_ident_hash.as_deref(),
+                    geo_pays_res.as_deref(),
+                );
+            }
+            let kyc_status = if v2_geo {
+                if geo_verdict == "review" {
+                    "manual_review"
+                } else {
+                    "pending_kyc"
+                }
+            } else {
+                "pending_kyc"
+            };
             HttpResponse::Ok().json(json!({
-                "status": "success",
-                "account_created": true,
-                "uq_number": account.uq_number,
-                "code_bonus": bonus_etat,
-            "email": account.email,
-            "pseudo": account.pseudo,
-            "full_name": account.full_name,
-            "prenom": account.prenom,
-            "nom": account.nom,
-            "date_naissance": account.date_naissance,
-            "lieu_naissance": account.lieu_naissance,
-            "pays": account.pays,
-            "code_promo": account.code_promo,
-            "cadenas": account.cadenas,
-            "db_path": account.db_path,
-            "position": account.position,
-            "parrain_uq": account.parrain_uq,
-            "recovery_email": account.recovery_email,
-            "recovery_phone": account.recovery_phone,
-            "phone_verified": account.phone_verified,
-            "email_verified": account.email_verified,
-            "verrouille": true,
-            "balance_borb": 0,
-            "message": "Compte créé avec succès. Vérifiez votre identité pour déverrouiller."
-        }))
+                    "status": "success",
+                    "account_created": true,
+                    "kyc_status": kyc_status,
+                    "verdict_identite": geo_verdict,
+                    "uq_number": account.uq_number,
+                    "code_bonus": bonus_etat,
+                "email": account.email,
+                "pseudo": account.pseudo,
+                "full_name": account.full_name,
+                "prenom": account.prenom,
+                "nom": account.nom,
+                "date_naissance": account.date_naissance,
+                "lieu_naissance": account.lieu_naissance,
+                "pays": account.pays,
+                "code_promo": account.code_promo,
+                "cadenas": account.cadenas,
+                "db_path": account.db_path,
+                "position": account.position,
+                "parrain_uq": account.parrain_uq,
+                "recovery_email": account.recovery_email,
+                "recovery_phone": account.recovery_phone,
+                "phone_verified": account.phone_verified,
+                "email_verified": account.email_verified,
+                "verrouille": true,
+                "balance_borb": 0,
+                "message": "Compte créé avec succès. Vérifiez votre identité pour déverrouiller."
+            }))
         }
         Err(e) => HttpResponse::BadRequest().json(json!({
             "status": "error",
@@ -3317,7 +3497,11 @@ pub async fn chat_send(
     };
 
     let db = Database::shared("uq_platform_db.json");
-    let sender = body.get("sender").and_then(|v| v.as_str()).unwrap_or("");
+    let sender_saisi = body
+        .get("sender")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim();
     let recipient_saisi = body.get("recipient").and_then(|v| v.as_str()).unwrap_or("");
     let content = body
         .get("content")
@@ -3345,12 +3529,23 @@ pub async fn chat_send(
         }
         None => None,
     };
-    if sender.is_empty() || recipient_saisi.is_empty() || (content.is_empty() && image.is_none()) {
+    if sender_saisi.is_empty()
+        || recipient_saisi.is_empty()
+        || (content.is_empty() && image.is_none())
+    {
         return HttpResponse::BadRequest().json(json!({
             "status": "error",
             "message": "sender, recipient et contenu (ou photo) requis"
         }));
     }
+    if !crate::auth_guard::acces_autorise(&claims, sender_saisi) {
+        return crate::auth_guard::refus();
+    }
+    let sender = if claims.sub.eq_ignore_ascii_case(sender_saisi) {
+        claims.sub.as_str()
+    } else {
+        sender_saisi
+    };
     // Le destinataire peut etre saisi par pseudo (nouveau chat) : on stocke
     // toujours le numero UQ canonique, cle technique des conversations.
     let recipient = match crate::uq_public_alias::resoudre_destinataire(recipient_saisi) {
@@ -3465,17 +3660,11 @@ pub async fn chat_send(
     // 7. Logguer le risque
     let _ = crate::chat_risk::logguer_risque(&conn, sender, &recipient, &analyse);
 
-    // Une conversation ajoute l'interlocuteur aux contacts, sauf s'il a ete
-    // supprime volontairement (marqueur conserve en base). Les ecritures en
-    // base de contacts ne sont faites que si l'expediteur est bien authentifie.
-    let expediteur_autorise =
-        claims.sub.eq_ignore_ascii_case(sender.trim()) || crate::auth_guard::est_owner(&claims);
-    if expediteur_autorise {
-        let item_id = body.get("zando_item_id").and_then(|v| v.as_str());
-        let item_titre = body.get("zando_item_title").and_then(|v| v.as_str());
-        crate::chat_contacts::ajouter_contact(sender, &recipient, item_id, item_titre);
-        crate::chat_contacts::ajouter_contact(&recipient, sender, item_id, item_titre);
-    }
+    // Une conversation ajoute l'interlocuteur aux contacts, sauf suppression volontaire.
+    let item_id = body.get("zando_item_id").and_then(|v| v.as_str());
+    let item_titre = body.get("zando_item_title").and_then(|v| v.as_str());
+    crate::chat_contacts::ajouter_contact(sender, &recipient, item_id, item_titre);
+    crate::chat_contacts::ajouter_contact(&recipient, sender, item_id, item_titre);
     let id = db.send_message_avec_image(
         sender,
         &recipient,
