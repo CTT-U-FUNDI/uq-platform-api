@@ -853,10 +853,18 @@ pub async fn account_create(
         }
     }
 
-    // ===== ACCOUNT_V2 : mode geolock (nationalite/pays_residence/province/ville)
-    // Present seulement si le client envoie les champs geo — le flux legacy
-    // (sans nationalite) reste inchange.
+    // ===== ACCOUNT_V2 : GeoLock OBLIGATOIRE =====
+    // Le chemin legacy (sans `nationalite`) est ferme : il permettait de
+    // bypasser GeoLock, l'OTP et le consentement CGU. Les clients doivent
+    // envoyer les champs geo — une app obsolete recoit geo_requise.
     let v2_geo = body.get("nationalite").and_then(|v| v.as_str()).is_some();
+    if !v2_geo {
+        return HttpResponse::BadRequest().json(json!({
+            "status": "error",
+            "raison": "geo_requise",
+            "message": "Cette version de l'application est obsolete : l'inscription geo-verrouillee est requise. Mets a jour l'application."
+        }));
+    }
 
     // Le code OTP confirme a l'ecran attache le telephone verifie au compte.
     // ATTENTION : valeur_verifiee CONSOMME la preuve (usage unique) — on
@@ -1071,15 +1079,22 @@ pub async fn account_create(
                     geo_pays_res.as_deref(),
                 );
             }
-            let kyc_status = if v2_geo {
-                if geo_verdict == "review" {
-                    "manual_review"
-                } else {
-                    "pending_kyc"
-                }
+            // Statut persiste dans la DB du compte : 'pending_kyc' (propre)
+            // ou 'manual_review' (doublon declaratif suspect). Le KYC
+            // ecrasera ensuite en 'verified'/'rejected'.
+            let kyc_status = if geo_verdict == "review" {
+                "manual_review"
             } else {
                 "pending_kyc"
             };
+            if let Ok(conn) = rusqlite::Connection::open(&account.db_path) {
+                let _ = conn.execute(
+                    "UPDATE my_profile SET kyc_status = ?1 WHERE id = 1",
+                    rusqlite::params![kyc_status],
+                );
+            }
+            // Preuve de consentement CGU versionnee et horodatee.
+            crate::geo_lock::enregistrer_consentement(&account.uq_number);
             HttpResponse::Ok().json(json!({
                     "status": "success",
                     "account_created": true,

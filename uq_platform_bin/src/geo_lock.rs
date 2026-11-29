@@ -132,6 +132,15 @@ pub fn init_db(c: &Connection) -> rusqlite::Result<()> {
             province_naissance_id INTEGER, ville_naissance_id INTEGER,
             ne_etranger INTEGER, created_at INTEGER NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS consent_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            uq_number TEXT NOT NULL,
+            document TEXT NOT NULL,
+            version TEXT NOT NULL,
+            accepte INTEGER NOT NULL DEFAULT 1,
+            created_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_consent_uq ON consent_log(uq_number);
         CREATE TABLE IF NOT EXISTS residence_audit (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             account_id INTEGER,
@@ -307,6 +316,27 @@ pub fn enregistrer_geo(
             chrono::Utc::now().timestamp()
         ],
     );
+}
+
+/// Version des CGU/politique de confidentialite acceptées à l'inscription.
+/// A incrémenter à chaque changement de texte legal : les consentements
+/// anterieurs restent tracés avec leur propre version.
+pub const CGU_VERSION: &str = "2026-11-29.v1";
+
+/// Preuve de consentement : une ligne par document accepte (CGU +
+/// politique de confidentialite), horodatee et versionnee. Sans elle le
+/// consentement n'est pas opposable.
+pub fn enregistrer_consentement(uq_number: &str) {
+    let g = conn();
+    let c = g.as_ref().unwrap();
+    let now = chrono::Utc::now().timestamp();
+    for doc in ["cgu", "politique_confidentialite"] {
+        let _ = c.execute(
+            "INSERT INTO consent_log (uq_number, document, version, accepte, created_at)
+             VALUES (?1, ?2, ?3, 1, ?4)",
+            params![uq_number, doc, CGU_VERSION, now],
+        );
+    }
 }
 
 /// Pose le verrou apres creation reussie. Retourne le verdict.
