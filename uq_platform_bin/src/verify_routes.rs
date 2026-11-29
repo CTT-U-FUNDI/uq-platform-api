@@ -1138,15 +1138,21 @@ pub async fn verify_firebase(body: web::Json<serde_json::Value>) -> HttpResponse
         });
     let (n, e) = match jwk {
         Some(k) => (
-            k.get("n").and_then(|v| v.as_str()).unwrap_or(""),
-            k.get("e").and_then(|v| v.as_str()).unwrap_or(""),
+            k.get("n")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            k.get("e")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
         ),
         None => {
             return HttpResponse::Unauthorized()
                 .json(err("Cle de signature inconnue.", Some("jeton")))
         }
     };
-    let decoding = match jsonwebtoken::DecodingKey::from_rsa_components(n, e) {
+    let decoding = match jsonwebtoken::DecodingKey::from_rsa_components(&n, &e) {
         Ok(d) => d,
         Err(_) => {
             return HttpResponse::BadGateway()
