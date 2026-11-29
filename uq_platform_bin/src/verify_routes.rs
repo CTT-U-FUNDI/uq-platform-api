@@ -1052,6 +1052,157 @@ pub fn valeur_verifiee(jeton: &str, portee: Portee) -> Option<String> {
 }
 
 // ====================
+// 3b. /api/verify/firebase — ID token Firebase Phone Auth
+// ====================
+// L'app Android envoie le SMS via Firebase Phone Auth, l'utilisateur entre
+// le code, Firebase retourne un ID token (JWT RS256 signe par Google). Ce
+// endpoint verifie la signature contre les JWK Google, aud/iss/exp, puis
+// lit le claim `phone_number` (E.164) pour delivrer la meme preuve
+// Portee::Telephone qu'un code OTP confirme — account/create reste
+// inchange (verification_telephone = jeton_verifie).
+
+const FIREBASE_JWK_URL: &str =
+    "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
+const JWKS_TTL_SECS: i64 = 3600;
+
+fn jwks_cache() -> &'static Mutex<Option<(i64, serde_json::Value)>> {
+    static C: OnceLock<Mutex<Option<(i64, serde_json::Value)>>> = OnceLock::new();
+    C.get_or_init(|| Mutex::new(None))
+}
+
+async fn jwks_google() -> Option<serde_json::Value> {
+    if let Ok(garde) = jwks_cache().lock() {
+        if let Some((fetched, jwks)) = garde.as_ref() {
+            if maintenant() - *fetched < JWKS_TTL_SECS {
+                return Some(jwks.clone());
+            }
+        }
+    }
+    let jwks: serde_json::Value = reqwest::Client::new()
+        .get(FIREBASE_JWK_URL)
+        .timeout(std::time::Duration::from_secs(10))
+        .send()
+        .await
+        .ok()?
+        .json()
+        .await
+        .ok()?;
+    if let Ok(mut garde) = jwks_cache().lock() {
+        *garde = Some((maintenant(), jwks.clone()));
+    }
+    Some(jwks)
+}
+
+pub async fn verify_firebase(body: web::Json<serde_json::Value>) -> HttpResponse {
+    let id_token = body
+        .get("id_token")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    if id_token.is_empty() {
+        return HttpResponse::BadRequest()
+            .json(err("Jeton Firebase manquant.", Some("jeton")));
+    }
+    let project = match std::env::var("UQ_FIREBASE_PROJECT_ID") {
+        Ok(p) if !p.trim().is_empty() => p.trim().to_string(),
+        _ => {
+            return HttpResponse::ServiceUnavailable().json(err(
+                "Verification Firebase non configuree (UQ_FIREBASE_PROJECT_ID).",
+                Some("config"),
+            ))
+        }
+    };
+
+    let header = match jsonwebtoken::decode_header(id_token) {
+        Ok(h) => h,
+        Err(_) => {
+            return HttpResponse::Unauthorized()
+                .json(err("Jeton Firebase illisible.", Some("jeton")))
+        }
+    };
+    let kid = header.kid.unwrap_or_default();
+
+    let jwks = match jwks_google().await {
+        Some(j) => j,
+        None => {
+            return HttpResponse::BadGateway()
+                .json(err("Cles de signature Google injoignables.", Some("fournisseur")))
+        }
+    };
+    let jwk = jwks
+        .get("keys")
+        .and_then(|k| k.as_array())
+        .and_then(|keys| {
+            keys.iter()
+                .find(|k| k.get("kid").and_then(|v| v.as_str()) == Some(kid.as_str()))
+                .cloned()
+        });
+    let (n, e) = match jwk {
+        Some(k) => (
+            k.get("n").and_then(|v| v.as_str()).unwrap_or(""),
+            k.get("e").and_then(|v| v.as_str()).unwrap_or(""),
+        ),
+        None => {
+            return HttpResponse::Unauthorized()
+                .json(err("Cle de signature inconnue.", Some("jeton")))
+        }
+    };
+    let decoding = match jsonwebtoken::DecodingKey::from_rsa_components(n, e) {
+        Ok(d) => d,
+        Err(_) => {
+            return HttpResponse::BadGateway()
+                .json(err("Cle Google invalide.", Some("fournisseur")))
+        }
+    };
+
+    let mut validation = jsonwebtoken::Validation::new(jsonwebtoken::Algorithm::RS256);
+    validation.set_audience(&[project.as_str()]);
+    validation.validate_exp = true;
+    let data = match jsonwebtoken::decode::<serde_json::Value>(id_token, &decoding, &validation) {
+        Ok(d) => d,
+        Err(_) => {
+            return HttpResponse::Unauthorized()
+                .json(err("Jeton Firebase invalide ou expire.", Some("jeton")))
+        }
+    };
+    // iss verifie a la main : la validation automatique d'issuer depend de la
+    // version de jsonwebtoken, le controle explicite est plus sur.
+    let iss_attendu = format!("https://securetoken.google.com/{}", project);
+    let iss = data
+        .claims
+        .get("iss")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    if iss != iss_attendu {
+        return HttpResponse::Unauthorized()
+            .json(err("Jeton Firebase d'un autre projet.", Some("jeton")));
+    }
+
+    // phone_number n'existe que pour les tokens Phone Auth.
+    let tel = data
+        .claims
+        .get("phone_number")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    if tel.is_empty() || !tel.starts_with('+') {
+        return HttpResponse::BadRequest().json(err(
+            "Ce jeton ne prouve pas de numero de telephone.",
+            Some("telephone"),
+        ));
+    }
+
+    let preuve = delivrer_preuve(tel, Portee::Telephone);
+    HttpResponse::Ok().json(json!({
+        "status": "success",
+        "verifie": true,
+        "portee": "telephone",
+        "valeur": tel,
+        "jeton_verifie": preuve,
+        "expire_at": maintenant() + JETON_TTL_SECS,
+        "provider": "firebase",
+    }))
+}
+
+// ====================
 // 4. /api/human/* — porte anti-robot
 // ====================
 

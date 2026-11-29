@@ -336,6 +336,10 @@ pub fn configure_routes(cfg: &mut web::ServiceConfig) {
             web::post().to(crate::verify_routes::verify_confirm),
         )
         .route(
+            "/api/verify/firebase",
+            web::post().to(crate::verify_routes::verify_firebase),
+        )
+        .route(
             "/api/human/config",
             web::get().to(crate::verify_routes::human_config),
         )
