@@ -41,7 +41,9 @@ pub async fn geo_countries() -> HttpResponse {
     HttpResponse::Ok().json(json!({"status": "success", "pays": rows}))
 }
 
-/// GET /api/geo/regions?country=CMR
+/// GET /api/geo/regions?country=CMR — niveau parent selon country_policy
+/// (region_level = 'region' pour le Cameroun, 'province' pour la RDC/Tchad).
+/// Les clients appellent toujours /regions ; le backend choisit le bon niveau.
 pub async fn geo_regions(q: web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
     let pays = q.get("country").cloned().unwrap_or_default();
     if !crate::geo_lock::country_is_enabled(&pays) {
@@ -50,11 +52,20 @@ pub async fn geo_regions(q: web::Query<std::collections::HashMap<String, String>
         }));
     }
     let policy = crate::geo_lock::pays_enabled(&pays);
+    let level = policy
+        .as_ref()
+        .and_then(|p| p["region_level"].as_str())
+        .unwrap_or("region");
+    let parents = if level == "province" {
+        crate::geo_lock::provinces(&pays)
+    } else {
+        crate::geo_lock::regions(&pays)
+    };
     HttpResponse::Ok().json(json!({
         "status": "success",
-        "region_level": policy.as_ref().and_then(|p| p["region_level"].as_str()),
+        "region_level": level,
         "region_label_fr": policy.as_ref().and_then(|p| p["region_label_fr"].as_str()),
-        "regions": crate::geo_lock::regions(&pays),
+        "regions": parents,
     }))
 }
 
