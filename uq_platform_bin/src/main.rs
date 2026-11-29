@@ -204,6 +204,7 @@ fn bootstrap_owner_account() {
         phone_verified: true,
         email_verified: false,
         uq_number_force: Some("UQ-00000001".to_string()),
+        validation_desactivee: true,
     };
     match crate::application::account_service::create_account(input, true) {
         Ok(acc) => {

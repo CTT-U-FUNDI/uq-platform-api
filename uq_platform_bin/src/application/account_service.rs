@@ -43,6 +43,8 @@ pub struct CreateAccountInput {
     pub email_verified: bool,
     /// Numero UQ impose (bootstrap owner) — jamais expose via l'API publique.
     pub uq_number_force: Option<String>,
+    /// Desactive la validation de format (bootstrap owner interne uniquement).
+    pub validation_desactivee: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -87,9 +89,11 @@ pub fn create_account(input: CreateAccountInput, is_owner: bool) -> Result<Accou
         telephone: input.telephone.clone().unwrap_or_default(),
     };
 
-    let v = validation::validate_account_input(&validation_input);
-    if !v.is_ok() {
-        return Err(v.message());
+    if !input.validation_desactivee {
+        let v = validation::validate_account_input(&validation_input);
+        if !v.is_ok() {
+            return Err(v.message());
+        }
     }
 
     let pays = input

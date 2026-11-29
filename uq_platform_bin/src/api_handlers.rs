@@ -823,6 +823,7 @@ pub async fn account_create(
         phone_verified: false,
         email_verified: false,
         uq_number_force: None,
+        validation_desactivee: false,
     };
 
     // Email de récupération OPTIONNEL à la création — l'utilisateur peut

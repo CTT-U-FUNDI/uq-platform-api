@@ -909,11 +909,13 @@ pub async fn verify_challenge(body: web::Json<serde_json::Value>) -> HttpRespons
         }
     }
 
-    // Mode test : UQ_OTP_DEV_ECHO=1 renvoie le code dans la reponse quand
-    // aucun SMS n'est vraiment envoye (comite de test sans fournisseur SMS).
+    // Mode test : tant qu'aucun SMS n'est envoye (reportee), le code est
+    // renvoye dans la reponse pour permettre les tests sans fournisseur SMS.
+    // Desactive avec UQ_OTP_DEV_ECHO=0. En mode « reel » le code n'est JAMAIS
+    // expose, quelle que soit cette variable.
     let code_dev = std::env::var("UQ_OTP_DEV_ECHO")
-        .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
-        .unwrap_or(false);
+        .map(|v| !(v == "0" || v.eq_ignore_ascii_case("false")))
+        .unwrap_or(true);
 
     let envoi = match portee {
         // L'envoi d'email n'a pas encore de fournisseur configure : la porte
