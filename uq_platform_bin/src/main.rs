@@ -150,6 +150,54 @@ use std::sync::Arc;
 // Load .env for local development
 use dotenv::dotenv;
 
+/// Recree le compte owner UQ-00000001 quand la DB a ete reinitialisee
+/// (disque ephemere Render free tier). Idempotent : ne fait rien si le
+/// compte existe deja. Mot de passe = OWNER_PASSWORD_INITIAL (env requis).
+fn bootstrap_owner_account() {
+    let idx = uq_index::UqIndex::shared("uq_index.db");
+    if idx.get_account("UQ-00000001").is_some() {
+        return;
+    }
+    let password = match std::env::var("OWNER_PASSWORD_INITIAL") {
+        Ok(p) if !p.trim().is_empty() => p,
+        _ => {
+            eprintln!("⚠️  Bootstrap owner ignore : OWNER_PASSWORD_INITIAL absent");
+            return;
+        }
+    };
+    let input = crate::application::account_service::CreateAccountInput {
+        prenom: std::env::var("UQ_OWNER_PRENOM")
+            .unwrap_or_else(|_| "Eliezer".to_string()),
+        nom: std::env::var("UQ_OWNER_NOM")
+            .unwrap_or_else(|_| "Bulonza Nsarhaza".to_string()),
+        password,
+        date_naissance: std::env::var("UQ_OWNER_DOB")
+            .unwrap_or_else(|_| "1996-01-01".to_string()),
+        lieu_naissance: std::env::var("UQ_OWNER_LIEU")
+            .unwrap_or_else(|_| "Kinshasa".to_string()),
+        pays: Some("CD".to_string()),
+        adresse: None,
+        telephone: None,
+        email: None,
+        pseudo: None,
+        code_promo_parrain: None,
+        sexe: None,
+        ville_provenance: None,
+        ville_actuelle: None,
+        statut_marital: None,
+        profession: None,
+        recovery_email: None,
+        recovery_phone: None,
+        phone_verified: false,
+        email_verified: false,
+        uq_number_force: Some("UQ-00000001".to_string()),
+    };
+    match crate::application::account_service::create_account(input, true) {
+        Ok(acc) => eprintln!("✅ Owner bootstrap : {} ({})", acc.uq_number, acc.email),
+        Err(e) => eprintln!("❌ Bootstrap owner echoue : {}", e),
+    }
+}
+
 #[actix_web::main]
 async fn main() -> std::io::Result<()> {
     // ====================
@@ -237,6 +285,10 @@ async fn main() -> std::io::Result<()> {
             Err(e) => eprintln!("⚠️  Migration uq_index : {}", e),
         }
     }
+
+    // recree le compte owner si la DB ephemere a ete reinitialisee
+    bootstrap_owner_account();
+
     let state = Arc::new(GlobalState::new());
     let player_state = Arc::new(PlayerState::new());
     let mini_state = Arc::new(MiniServerState::new());

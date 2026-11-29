@@ -822,6 +822,7 @@ pub async fn account_create(
             .filter(|s| !s.is_empty()),
         phone_verified: false,
         email_verified: false,
+        uq_number_force: None,
     };
 
     // Email de récupération OPTIONNEL à la création — l'utilisateur peut

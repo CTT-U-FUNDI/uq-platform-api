@@ -41,6 +41,8 @@ pub struct CreateAccountInput {
     pub recovery_phone: Option<String>,
     pub phone_verified: bool,
     pub email_verified: bool,
+    /// Numero UQ impose (bootstrap owner) — jamais expose via l'API publique.
+    pub uq_number_force: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -107,7 +109,22 @@ pub fn create_account(input: CreateAccountInput, is_owner: bool) -> Result<Accou
     // Le numéro UQ = code pays GSM + suffixe aléatoire crypto.
     // Chaque appel génère une valeur différente : la boucle de collision
     // réessaie jusqu'à trouver un numéro libre.
-    let mut generated_number = generate_uq_number(&pays);
+    // Numero force (bootstrap owner) : bypass la generation aleatoire,
+    // mais refuse si deja pris — jamais de collision silencieuse.
+    let forced_number = input
+        .uq_number_force
+        .as_deref()
+        .map(|s| s.trim().to_uppercase())
+        .filter(|s| !s.is_empty());
+    let mut generated_number = match &forced_number {
+        Some(n) => {
+            if index.pattern_exists("uq_number", n) || index.get_account(n).is_some() {
+                return Err("uq_number_force deja utilise".to_string());
+            }
+            n.clone()
+        }
+        None => generate_uq_number(&pays),
+    };
     let mut uq_attempts = 0u64;
     while index.pattern_exists("uq_number", &generated_number) {
         uq_attempts += 1;
