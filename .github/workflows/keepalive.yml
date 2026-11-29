@@ -1,0 +1,32 @@
+name: keepalive-render
+
+# Ping les services Render free tier toutes les 10 minutes pour
+# empecher le cold start (sleep apres ~15 min d'inactivite).
+#
+# NOTE: repo prive = 2000 min/mois gratuits. */10 = ~4464 min/mois
+# -> les minutes s'epuisent vers le 13-14 du mois. Complementer avec
+# cron-job.org (gratuit, sans limite) pour une couverture complete.
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch: # permet de tester manuellement
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Ping uq-borb-node
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 \
+            "https://uq-borb-node.onrender.com/sante" || echo "000")
+          echo "uq-borb-node /sante -> $code"
+          # Accepte 200/503 : un 503 = wake-up en cours, le ping a marche
+          [ "$code" != "000" ]
+      - name: Ping uq-platform-api
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 \
+            "https://uq-platform-api.onrender.com/api/health" || echo "000")
+          echo "uq-platform-api /api/health -> $code"
+          [ "$code" != "000" ]
