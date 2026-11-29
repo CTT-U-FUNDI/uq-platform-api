@@ -32,6 +32,7 @@ mod audit_log;
 mod auth_guard;
 mod auto_cleanup;
 mod backup;
+mod backup_sync;
 mod binaire_handlers;
 mod binaire_protector;
 mod binance_p2p;
@@ -375,6 +376,11 @@ async fn main() -> std::io::Result<()> {
     }
 
     println!("🚀 UQ PLATFORM — Démarrage...");
+
+    // Sauvegarde users/*.db : restauration GitHub AVANT tout accès aux DB
+    // comptes (le bootstrap owner les lit juste après), puis boucle de
+    // sauvegarde chiffrée périodique. Inactif sans UQ_BACKUP_REPO+GITHUB_TOKEN+UQ_BACKUP_KEY.
+    crate::backup_sync::demarrer();
 
     let db = Database::shared("uq_platform_db.json");
     // Reporte les likes historiques des publications dans la table persistante

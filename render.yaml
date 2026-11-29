@@ -31,6 +31,11 @@ services:
       # Firebase Phone Auth — verification des ID tokens cote /api/verify/firebase
       - key: UQ_FIREBASE_PROJECT_ID
         value: uq-platform-5596b
+      # Backup users/*.db → repo GitHub privé chiffré (persistance free tier)
+      - key: UQ_BACKUP_REPO
+        value: eliezernsarhaza-cpu/uq-users-backup
+      - key: UQ_BACKUP_SECS
+        value: "300"
       # ---- Secrets : à renseigner dans le dashboard Render ----
       - key: JWT_SECRET
         sync: false
@@ -54,4 +59,9 @@ services:
       - key: BINANCE_API_KEY
         sync: false
       - key: BINANCE_API_SECRET
+        sync: false
+      # Backup users : clé AES-256 (hex 64) + token GitHub scope repo
+      - key: UQ_BACKUP_KEY
+        sync: false
+      - key: GITHUB_TOKEN
         sync: false
