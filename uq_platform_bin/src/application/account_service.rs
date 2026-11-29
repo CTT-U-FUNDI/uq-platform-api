@@ -43,6 +43,9 @@ pub struct CreateAccountInput {
     pub email_verified: bool,
     /// Numero UQ impose (bootstrap owner) — jamais expose via l'API publique.
     pub uq_number_force: Option<String>,
+    /// Email UQ impose (bootstrap owner, ex. delis@ufundi.uq) — jamais expose
+    /// via l'API publique.
+    pub uq_email_force: Option<String>,
     /// Desactive la validation de format (bootstrap owner interne uniquement).
     pub validation_desactivee: bool,
 }
@@ -142,30 +145,57 @@ pub fn create_account(input: CreateAccountInput, is_owner: bool) -> Result<Accou
     // Le mail UQ et le pseudo sont TOUJOURS generes par le backend : un email
     // externe saisi a l'inscription est un contact de recuperation, il ne
     // remplace pas l'identite UQ (voir recovery_email plus bas).
+    // Email UQ force (bootstrap owner) : bypass la generation, mais refuse
+    // si deja pris — jamais de collision silencieuse.
+    let forced_email = input
+        .uq_email_force
+        .as_deref()
+        .map(|s| s.trim().to_lowercase())
+        .filter(|s| !s.is_empty());
+
     let mut collision = 0u64;
     let mut email = String::new();
     let mut pseudo = String::new();
 
-    loop {
-        let test_email = generate_uq_email(&input.prenom, collision);
-        let test_pseudo = generate_uq_pseudo(&input.prenom, &input.nom, collision);
-
-        let email_exists = index.pattern_exists("email", &test_email)
-            || index.get_account_by_email(&test_email).is_some();
-        let pseudo_exists = index.pattern_exists("pseudo", &test_pseudo)
-            || index.get_account_by_pseudo(&test_pseudo).is_some();
-
-        if !email_exists && !pseudo_exists {
-            email = test_email;
-            pseudo = test_pseudo;
-            break;
+    if let Some(forced) = &forced_email {
+        if index.pattern_exists("email", forced) || index.get_account_by_email(forced).is_some() {
+            return Err("uq_email_force deja utilise".to_string());
         }
+        email = forced.clone();
+        pseudo = generate_uq_pseudo(&input.prenom, &input.nom, collision);
+        let mut p_attempts = 0u64;
+        while index.pattern_exists("pseudo", &pseudo)
+            || index.get_account_by_pseudo(&pseudo).is_some()
+        {
+            p_attempts += 1;
+            if p_attempts > 100 {
+                return Err("Impossible de generer un pseudo unique".to_string());
+            }
+            collision += 1;
+            pseudo = generate_uq_pseudo(&input.prenom, &input.nom, collision);
+        }
+    } else {
+        loop {
+            let test_email = generate_uq_email(&input.prenom, collision);
+            let test_pseudo = generate_uq_pseudo(&input.prenom, &input.nom, collision);
 
-        collision += 1;
-        if collision > 100 {
-            email = generate_uq_email(&input.prenom, position + 1);
-            pseudo = generate_uq_pseudo(&input.prenom, &input.nom, position + 1);
-            break;
+            let email_exists = index.pattern_exists("email", &test_email)
+                || index.get_account_by_email(&test_email).is_some();
+            let pseudo_exists = index.pattern_exists("pseudo", &test_pseudo)
+                || index.get_account_by_pseudo(&test_pseudo).is_some();
+
+            if !email_exists && !pseudo_exists {
+                email = test_email;
+                pseudo = test_pseudo;
+                break;
+            }
+
+            collision += 1;
+            if collision > 100 {
+                email = generate_uq_email(&input.prenom, position + 1);
+                pseudo = generate_uq_pseudo(&input.prenom, &input.nom, position + 1);
+                break;
+            }
         }
     }
 

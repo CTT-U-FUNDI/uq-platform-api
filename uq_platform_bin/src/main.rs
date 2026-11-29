@@ -204,6 +204,11 @@ fn bootstrap_owner_account() {
         phone_verified: true,
         email_verified: false,
         uq_number_force: Some("UQ-00000001".to_string()),
+        // Email owner officiel (delis@ufundi.uq) — surchargeable via UQ_OWNER_EMAIL.
+        uq_email_force: Some(
+            std::env::var("UQ_OWNER_EMAIL")
+                .unwrap_or_else(|_| "delis@ufundi.uq".to_string()),
+        ),
         validation_desactivee: true,
     };
     match crate::application::account_service::create_account(input, true) {
