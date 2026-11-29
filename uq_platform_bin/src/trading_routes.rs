@@ -4520,6 +4520,10 @@ pub async fn p2p_order_complete(
     let modele = crate::p2p_preuve::recalibrer(&conn)
         .unwrap_or_else(|_| serde_json::json!({ "erreur": "apprentissage indisponible" }));
 
+    // Aidant de récupération : si c'est le PREMIER achat BORB de
+    // l'acheteur et qu'il a un aidant actif → +1 USD à l'aidant.
+    crate::aidants::recompense_aidant_si_premier_achat(&conn, &commande.acheteur);
+
     let response = json!({
         "status": "success",
         "message": "Commande terminée, BORB transférés",

@@ -794,6 +794,18 @@ fn valeur_valide(portee: Portee, valeur: &str) -> bool {
 /// Envoie le code chez le fournisseur SMS configure.
 /// Rend Ok(false) quand aucune cle n'est poseee : verification reportee.
 async fn envoyer_sms(cible: &str, code: &str) -> Result<bool, String> {
+    let message = format!(
+        "UQ Platform : ton code de verification est {}. Il expire dans 10 minutes.",
+        code
+    );
+    envoyer_sms_texte(cible, &message).await
+}
+
+/// Envoie un message libre chez le fournisseur SMS configure.
+/// Utilise par les flux annexes (ex. consentement aidant) qui ne sont
+/// pas des codes de verification UQ standard.
+/// Rend Ok(false) quand aucune cle n'est posee : envoi reporte.
+pub(crate) async fn envoyer_sms_texte(cible: &str, message: &str) -> Result<bool, String> {
     let url = std::env::var("SMS_PROVIDER_URL").unwrap_or_default();
     let cle = std::env::var("SMS_PROVIDER_API_KEY").unwrap_or_default();
     if url.trim().is_empty() || cle.trim().is_empty() {
@@ -807,10 +819,7 @@ async fn envoyer_sms(cible: &str, code: &str) -> Result<bool, String> {
 
     let payload = json!({
         "to": cible,
-        "message": format!(
-            "UQ Platform : ton code de verification est {}. Il expire dans 10 minutes.",
-            code
-        ),
+        "message": message,
         "sender": std::env::var("SMS_SENDER").unwrap_or_else(|_| "UQ".to_string()),
         "api_key": cle,
     });

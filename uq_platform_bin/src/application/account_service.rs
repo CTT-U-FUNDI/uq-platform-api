@@ -107,6 +107,26 @@ pub fn create_account(input: CreateAccountInput, is_owner: bool) -> Result<Accou
     let adresse = input.adresse.clone().unwrap_or_default();
     let telephone = input.telephone.clone().unwrap_or_default();
 
+    // ===== 1bis. ANTI-DOUBLON PAR TÉLÉPHONE =====
+    // Un même numéro ne peut pas servir à créer deux comptes : le pattern
+    // "phone" (E.164) est indexé à chaque création. Si le numéro est déjà
+    // pris, la création est refusée AVANT toute écriture — le compte en
+    // double n'existe jamais et ne peut donc pas recevoir de lien aidant.
+    let telephone_e164 = crate::verify_routes::analyser_telephone(&telephone)
+        .map(|n| n.e164)
+        .unwrap_or_default();
+    if !telephone_e164.is_empty() {
+        let index_early = UqIndex::shared("uq_index.db");
+        if index_early.pattern_exists("phone", &telephone_e164) {
+            return Err(
+                "Ce numéro de téléphone est déjà associé à un compte UQ. \
+                 Utilise la récupération de compte (numéro + code) au lieu \
+                 d'en créer un nouveau."
+                    .to_string(),
+            );
+        }
+    }
+
     // ===== 2. GÉNÉRATION UQ NUMBER =====
     let index = UqIndex::shared("uq_index.db");
     let position = index.next_position();
@@ -236,6 +256,11 @@ pub fn create_account(input: CreateAccountInput, is_owner: bool) -> Result<Accou
     let _ = index.record_pattern("email", &email, position, &generated_number);
     let _ = index.record_pattern("pseudo", &pseudo, position, &generated_number);
     let _ = index.record_pattern("code_promo", &code_promo, position, &generated_number);
+    // Index téléphone → uq : sert à la fois à l'anti-doublon (un numéro =
+    // un compte) et à la résolution du compte UQ d'un aidant.
+    if !telephone_e164.is_empty() {
+        let _ = index.record_pattern("phone", &telephone_e164, position, &generated_number);
+    }
 
     eprintln!("📋 Patterns enregistrés pour {} :", generated_number);
     eprintln!("   - uq_number  : {}", generated_number);

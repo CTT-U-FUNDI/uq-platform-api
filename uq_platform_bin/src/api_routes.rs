@@ -339,6 +339,25 @@ pub fn configure_routes(cfg: &mut web::ServiceConfig) {
             "/api/verify/firebase",
             web::post().to(crate::verify_routes::verify_firebase),
         )
+        // ====================
+        // AIDANTS DE RECOVERY — consentement OTP + recompense 1er BORB
+        // ====================
+        .route(
+            "/api/aidant/ajouter",
+            web::post().to(crate::aidants::aidant_ajouter),
+        )
+        .route(
+            "/api/aidant/confirmer",
+            web::post().to(crate::aidants::aidant_confirmer),
+        )
+        .route(
+            "/api/aidant",
+            web::get().to(crate::aidants::aidant_statut),
+        )
+        .route(
+            "/api/aidant/retirer",
+            web::post().to(crate::aidants::aidant_retirer),
+        )
         .route(
             "/api/human/config",
             web::get().to(crate::verify_routes::human_config),

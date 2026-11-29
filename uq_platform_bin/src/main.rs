@@ -27,6 +27,7 @@ mod security_login;
 mod wal;
 // mod ai_vision; // en pause : dependance ort (ONNX) a installer — route /api/ai/vision desactivee
 mod ai_routes;
+mod aidants;
 mod api_routes;
 mod audit_log;
 mod auth_guard;
