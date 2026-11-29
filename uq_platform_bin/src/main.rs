@@ -227,6 +227,82 @@ fn bootstrap_owner_account() {
     }
 }
 
+/// Bootstrap du profil 2 (membre du cercle owner) : UQ-732337351 /
+/// eliezer@zando.uq par defaut — surchargeable via UQ_PROFIL2_UQ,
+/// UQ_PROFIL2_EMAIL, UQ_PROFIL2_PRENOM, UQ_PROFIL2_NOM. Meme mot de
+/// passe que l'owner (OWNER_PASSWORD_INITIAL). Le lien circle_members
+/// est recree a chaque boot : sans lui, le backend refuse le login
+/// externe du membre et la bascule owner -> profil2 est impossible.
+fn bootstrap_profil2_account() {
+    let profil2_uq = std::env::var("UQ_PROFIL2_UQ")
+        .unwrap_or_else(|_| "UQ-732337351".to_string())
+        .trim()
+        .to_uppercase();
+    if profil2_uq.is_empty() || profil2_uq == "UQ-00000001" {
+        return;
+    }
+    let password = match std::env::var("OWNER_PASSWORD_INITIAL") {
+        Ok(p) if !p.trim().is_empty() => p,
+        _ => return, // meme regle que l'owner : pas de mot de passe, pas de profil 2
+    };
+
+    let idx = uq_index::UqIndex::shared("uq_index.db");
+    if idx.get_account(&profil2_uq).is_none() {
+        let input = crate::application::account_service::CreateAccountInput {
+            prenom: std::env::var("UQ_PROFIL2_PRENOM")
+                .unwrap_or_else(|_| "Eliezer".to_string()),
+            nom: std::env::var("UQ_PROFIL2_NOM")
+                .unwrap_or_else(|_| "Bulonza Nsarhaza".to_string()),
+            password,
+            date_naissance: std::env::var("UQ_PROFIL2_DOB")
+                .unwrap_or_else(|_| "1996-01-01".to_string()),
+            lieu_naissance: std::env::var("UQ_PROFIL2_LIEU")
+                .unwrap_or_else(|_| "Kinshasa".to_string()),
+            pays: Some("CD".to_string()),
+            adresse: None,
+            telephone: None,
+            email: None,
+            pseudo: None,
+            code_promo_parrain: None,
+            sexe: None,
+            ville_provenance: None,
+            ville_actuelle: None,
+            statut_marital: None,
+            profession: None,
+            recovery_email: None,
+            recovery_phone: None,
+            phone_verified: false,
+            email_verified: false,
+            uq_number_force: Some(profil2_uq.clone()),
+            uq_email_force: Some(
+                std::env::var("UQ_PROFIL2_EMAIL")
+                    .unwrap_or_else(|_| "eliezer@zando.uq".to_string()),
+            ),
+            validation_desactivee: true,
+        };
+        match crate::application::account_service::create_account(input, false) {
+            Ok(acc) => eprintln!("✅ Profil2 bootstrap : {} ({})", acc.uq_number, acc.email),
+            Err(e) => {
+                eprintln!("❌ Bootstrap profil2 echoue : {}", e);
+                return;
+            }
+        }
+    }
+
+    // Lien cercle owner -> profil2 (idempotent). Sans cette ligne, le
+    // backend considere le membre comme un compte externe et refuse
+    // le login meme avec X-Switch-From.
+    if let Ok(conn) = rusqlite::Connection::open("uq_index.db") {
+        let now = chrono::Utc::now().timestamp();
+        let _ = conn.execute(
+            "INSERT OR IGNORE INTO circle_members
+             (owner_uq, member_uq, role, can_claim_pct, absorbed_at, is_active)
+             VALUES ('UQ-00000001', ?1, 'profil2', 30, ?2, 1)",
+            rusqlite::params![profil2_uq, now],
+        );
+    }
+}
+
 #[actix_web::main]
 async fn main() -> std::io::Result<()> {
     // ====================
@@ -317,6 +393,7 @@ async fn main() -> std::io::Result<()> {
 
     // recree le compte owner si la DB ephemere a ete reinitialisee
     bootstrap_owner_account();
+    bootstrap_profil2_account();
 
     let state = Arc::new(GlobalState::new());
     let player_state = Arc::new(PlayerState::new());
