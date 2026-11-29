@@ -183,6 +183,19 @@ pub async fn secure_step1(req: HttpRequest, body: web::Json<serde_json::Value>) 
                 rusqlite::params![now, session_id],
             );
 
+            // Email UQ du compte : renvoye a l'app pour pre-remplir l'etape 2
+            // (l'utilisateur ne tape plus que son mot de passe).
+            let uq_email = {
+                let idx = crate::uq_index::UqIndex::shared("uq_index.db");
+                idx.get_account(&uq)
+                    .and_then(|a| {
+                        a.get("uq_email")
+                            .and_then(|v| v.as_str())
+                            .map(|s| s.to_string())
+                    })
+                    .unwrap_or_default()
+            };
+
             eprintln!(
                 "🔓 Étape 1 OK pour {} ({}) — step=2, owner={}",
                 uq,
@@ -196,6 +209,7 @@ pub async fn secure_step1(req: HttpRequest, body: web::Json<serde_json::Value>) 
                 "session_id": session_id,
                 "tfa_token": tfa_token,
                 "is_owner": config.is_owner,
+                "uq_email": uq_email,
                 "requires_triple_attempt": config.requires_triple_attempt,
                 "requires_unlock_code": config.requires_unlock_code,
                 "max_attempts": config.max_fails_before_iphone,
