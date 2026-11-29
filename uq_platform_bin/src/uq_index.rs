@@ -86,6 +86,14 @@ impl UqIndex {
             );
             CREATE INDEX IF NOT EXISTS idx_chat_group_messages_group
                 ON chat_group_messages(group_id, id);
+            CREATE TABLE IF NOT EXISTS code_promos (
+                code        TEXT PRIMARY KEY,
+                uq_number   TEXT NOT NULL,
+                prenom      TEXT NOT NULL DEFAULT '',
+                position    INTEGER NOT NULL DEFAULT 0,
+                created_at  INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_code_promos_uq ON code_promos(uq_number);
         "#,
         )?;
 
