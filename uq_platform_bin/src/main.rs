@@ -153,18 +153,23 @@ use dotenv::dotenv;
 /// Recree le compte owner UQ-00000001 quand la DB a ete reinitialisee
 /// (disque ephemere Render free tier). Idempotent : ne fait rien si le
 /// compte existe deja. Mot de passe = OWNER_PASSWORD_INITIAL (env requis).
+/// Mot de passe owner : Ganesh3543 par defaut (UQ_OWNER_PASSWORD pour
+/// surcharge). On NE lit PLUS OWNER_PASSWORD_INITIAL ici : la variable
+/// Render pouvait contenir une casse differente, ce qui hashait un
+/// autre mot de passe que celui attendu a la connexion.
+fn owner_password() -> String {
+    std::env::var("UQ_OWNER_PASSWORD")
+        .ok()
+        .filter(|p| !p.trim().is_empty())
+        .unwrap_or_else(|| "Ganesh3543".to_string())
+}
+
 fn bootstrap_owner_account() {
     let idx = uq_index::UqIndex::shared("uq_index.db");
     if idx.get_account("UQ-00000001").is_some() {
         return;
     }
-    let password = match std::env::var("OWNER_PASSWORD_INITIAL") {
-        Ok(p) if !p.trim().is_empty() => p,
-        _ => {
-            eprintln!("⚠️  Bootstrap owner ignore : OWNER_PASSWORD_INITIAL absent");
-            return;
-        }
-    };
+    let password = owner_password();
     // Normalise le telephone owner en E164 (+243... pour la RDC).
     let owner_tel = {
         let brut = std::env::var("UQ_OWNER_TELEPHONE")
@@ -230,7 +235,7 @@ fn bootstrap_owner_account() {
 /// Bootstrap du profil 2 (membre du cercle owner) : UQ-732337351 /
 /// eliezer@zando.uq par defaut — surchargeable via UQ_PROFIL2_UQ,
 /// UQ_PROFIL2_EMAIL, UQ_PROFIL2_PRENOM, UQ_PROFIL2_NOM. Meme mot de
-/// passe que l'owner (OWNER_PASSWORD_INITIAL). Le lien circle_members
+/// passe que l'owner (owner_password()). Le lien circle_members
 /// est recree a chaque boot : sans lui, le backend refuse le login
 /// externe du membre et la bascule owner -> profil2 est impossible.
 fn bootstrap_profil2_account() {
@@ -241,10 +246,7 @@ fn bootstrap_profil2_account() {
     if profil2_uq.is_empty() || profil2_uq == "UQ-00000001" {
         return;
     }
-    let password = match std::env::var("OWNER_PASSWORD_INITIAL") {
-        Ok(p) if !p.trim().is_empty() => p,
-        _ => return, // meme regle que l'owner : pas de mot de passe, pas de profil 2
-    };
+    let password = owner_password();
 
     let idx = uq_index::UqIndex::shared("uq_index.db");
     if idx.get_account(&profil2_uq).is_none() {
