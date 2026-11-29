@@ -165,6 +165,19 @@ fn bootstrap_owner_account() {
             return;
         }
     };
+    // Normalise le telephone owner en E164 (+243... pour la RDC).
+    let owner_tel = {
+        let brut = std::env::var("UQ_OWNER_TELEPHONE")
+            .unwrap_or_else(|_| "996697110".to_string());
+        let d: String = brut.chars().filter(|c| c.is_ascii_digit()).collect();
+        if d.starts_with("243") {
+            format!("+{}", d)
+        } else if d.len() == 9 {
+            format!("+243{}", d)
+        } else {
+            format!("+{}", d)
+        }
+    };
     let input = crate::application::account_service::CreateAccountInput {
         prenom: std::env::var("UQ_OWNER_PRENOM")
             .unwrap_or_else(|_| "Eliezer".to_string()),
@@ -177,7 +190,7 @@ fn bootstrap_owner_account() {
             .unwrap_or_else(|_| "Kinshasa".to_string()),
         pays: Some("CD".to_string()),
         adresse: None,
-        telephone: None,
+        telephone: Some(owner_tel.clone()),
         email: None,
         pseudo: None,
         code_promo_parrain: None,
@@ -188,12 +201,22 @@ fn bootstrap_owner_account() {
         profession: None,
         recovery_email: None,
         recovery_phone: None,
-        phone_verified: false,
+        phone_verified: true,
         email_verified: false,
         uq_number_force: Some("UQ-00000001".to_string()),
     };
     match crate::application::account_service::create_account(input, true) {
-        Ok(acc) => eprintln!("✅ Owner bootstrap : {} ({})", acc.uq_number, acc.email),
+        Ok(acc) => {
+            eprintln!("✅ Owner bootstrap : {} ({})", acc.uq_number, acc.email);
+            // Verrouille le numero owner dans identity_lock : il ne pourra
+            // jamais etre reutilise par une autre inscription.
+            crate::geo_lock::verrouiller(
+                "UQ-00000001",
+                Some(owner_tel.trim()),
+                None,
+                Some("COD"),
+            );
+        }
         Err(e) => eprintln!("❌ Bootstrap owner echoue : {}", e),
     }
 }
