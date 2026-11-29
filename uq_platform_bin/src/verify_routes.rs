@@ -899,6 +899,22 @@ pub async fn verify_challenge(body: web::Json<serde_json::Value>) -> HttpRespons
         },
     );
 
+    // Unicite : un nouveau code pour la meme cible invalide les precedents.
+    {
+        let mut garde = lock(defis());
+        for (_, d) in garde.map.iter_mut() {
+            if d.cible == cible && d.portee == portee && !d.consomme {
+                d.consomme = true;
+            }
+        }
+    }
+
+    // Mode test : UQ_OTP_DEV_ECHO=1 renvoie le code dans la reponse quand
+    // aucun SMS n'est vraiment envoye (comite de test sans fournisseur SMS).
+    let code_dev = std::env::var("UQ_OTP_DEV_ECHO")
+        .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+        .unwrap_or(false);
+
     let envoi = match portee {
         // L'envoi d'email n'a pas encore de fournisseur configure : la porte
         // est preparee, le champ reste « reportee ».
@@ -920,6 +936,7 @@ pub async fn verify_challenge(body: web::Json<serde_json::Value>) -> HttpRespons
             } else {
                 "Vérification reportée : le numéro est enregistré, à confirmer depuis ton profil."
             },
+            "code_dev": if code_dev && !reel { json!(code) } else { json!(null) },
         })),
         Err(raison) => HttpResponse::Ok().json(json!({
             "status": "success",
@@ -931,6 +948,7 @@ pub async fn verify_challenge(body: web::Json<serde_json::Value>) -> HttpRespons
             "raison": raison,
             "expire_at": maintenant() + CODE_TTL_SECS,
             "message": "Vérification reportée : le réseau SMS n'a pas répondu.",
+            "code_dev": if code_dev { json!(code) } else { json!(null) },
         })),
     }
 }
