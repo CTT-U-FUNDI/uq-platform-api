@@ -8305,6 +8305,12 @@ pub(crate) fn verifier_pin_compte(
         }))),
     };
     if !(pin_manager_configured || legacy_pin_configured) {
+        // Repli : tant qu'aucun PIN coffre dédié n'est configuré, le PIN de
+        // connexion (login_pin_*) fait office de code compte — c'est le code
+        // que l'utilisateur connaît déjà. Fail-closed si absent.
+        if crate::security_login::verify_login_pin(&pin_conn, pin) {
+            return Ok(());
+        }
         return Err(HttpResponse::Forbidden().json(json!({
             "status": "error",
             "code": "PIN_NOT_CONFIGURED",
@@ -10739,6 +10745,26 @@ pub async fn account_pin_verify_v2(body: web::Json<serde_json::Value>) -> HttpRe
     };
 
     if !pin_configure {
+        // Repli PIN de connexion : si l'utilisateur n'a que son code de
+        // connexion (login_pin_*), on le vérifie réellement au lieu de
+        // laisser passer n'importe quel code.
+        let login_hash: String = conn
+            .query_row(
+                "SELECT value FROM settings WHERE key = 'login_pin_hash'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap_or_default();
+        if !login_hash.is_empty() {
+            let ok = crate::security_login::verify_login_pin(&conn, pin);
+            return HttpResponse::Ok().json(json!({
+                "status": "success",
+                "valid": ok,
+                "pin_configured": false,
+                "pin_source": "login",
+                "message": if ok { "Code de connexion accepte" } else { "Code PIN incorrect" }
+            }));
+        }
         return HttpResponse::Ok().json(json!({
             "status": "success",
             "valid": true,

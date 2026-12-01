@@ -353,6 +353,19 @@ pub fn verifier_pin_public(uq: &str, pin: &str) -> Result<bool, String> {
         Connection::open(&chemin).map_err(|e| format!("Base du compte illisible ({})", e))?;
     let _ = crate::pin_manager::init_pin_table(&conn);
     if !pin_configure(uq) {
+        // Repli PIN de connexion : si un code login_pin_* existe, on le
+        // vérifie au lieu d'accepter n'importe quel code ; sinon on laisse
+        // passer (comportement historique des comptes sans aucun PIN).
+        let login_hash: String = conn
+            .query_row(
+                "SELECT value FROM settings WHERE key = 'login_pin_hash'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap_or_default();
+        if !login_hash.is_empty() {
+            return Ok(crate::security_login::verify_login_pin(&conn, pin));
+        }
         return Ok(true);
     }
     crate::pin_manager::verify_pin(&conn, pin).map_err(|e| e.to_string())
