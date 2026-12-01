@@ -639,6 +639,17 @@ pub async fn profile_stats(req: HttpRequest, path: web::Path<String>) -> HttpRes
             }
     };
     let profile_fields = crate::uq_index::UqIndex::shared("uq_index.db").get_full_profile(&uq);
+    let cover_url = rusqlite::Connection::open(&preferences_path)
+        .and_then(|connection| {
+            connection.query_row(
+                "SELECT value FROM settings WHERE key = 'cover_url'",
+                [],
+                |row| row.get::<_, String>(0),
+            )
+        })
+        .ok()
+        .filter(|cover| !cover.trim().is_empty())
+        .unwrap_or_default();
     let public_alias = rusqlite::Connection::open(&preferences_path)
         .and_then(|connection| {
             connection.query_row(
@@ -736,6 +747,7 @@ pub async fn profile_stats(req: HttpRequest, path: web::Path<String>) -> HttpRes
         "pseudo": pseudo,
         "name": display_name,
         "avatar_url": crate::uq_public_alias::get_public_avatar_url(&uq),
+        "cover_url": cover_url,
         "public_profile": public_profile,
         "couleur_anneau": couleur_anneau,
         "est_ami": amis,

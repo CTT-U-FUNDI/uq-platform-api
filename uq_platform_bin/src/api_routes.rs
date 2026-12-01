@@ -1731,6 +1731,14 @@ pub fn configure_routes(cfg: &mut web::ServiceConfig) {
             web::post().to(account_avatar_get),
         )
         .route(
+            "/api/account/cover/set",
+            web::post().to(account_cover_set),
+        )
+        .route(
+            "/api/account/cover/get",
+            web::post().to(account_cover_get),
+        )
+        .route(
             "/api/account/font-size/set",
             web::post().to(account_font_size_set),
         )

@@ -10415,6 +10415,102 @@ pub async fn account_avatar_get(
     }))
 }
 
+/// POST /api/account/cover/set
+/// Sauvegarde la couverture du profil (image dataURL ou URL, ≤ 1,5 Mo).
+/// Stockée dans settings.cover_url de la base utilisateur — même pattern
+/// que avatar_url.
+pub async fn account_cover_set(
+    req: HttpRequest,
+    body: web::Json<serde_json::Value>,
+) -> HttpResponse {
+    let uq_number = body.get("uq_number").and_then(|v| v.as_str()).unwrap_or("");
+    let cover = body.get("cover").and_then(|v| v.as_str()).unwrap_or("");
+
+    if !crate::auth_guard::ressemble_a_un_uq(uq_number) {
+        return HttpResponse::BadRequest()
+            .json(json!({"status": "error", "message": "Identifiant de compte invalide"}));
+    }
+    if let Err(response) = crate::auth_guard::exiger_soi_ou_owner(&req, uq_number) {
+        return response;
+    }
+    if cover.len() > 1_500_000 {
+        return HttpResponse::PayloadTooLarge().json(json!({
+            "status": "error",
+            "message": "L'image de couverture dépasse la taille maximale autorisée."
+        }));
+    }
+
+    let db_path = format!(
+        "data/users/{}.db",
+        uq_number.replace("-", "_").to_lowercase()
+    );
+    if !std::path::Path::new(&db_path).exists() {
+        return HttpResponse::NotFound()
+            .json(json!({"status": "error", "message": "Compte introuvable"}));
+    }
+
+    let conn = match rusqlite::Connection::open(&db_path) {
+        Ok(c) => c,
+        Err(e) => {
+            return HttpResponse::InternalServerError()
+                .json(json!({"status": "error", "message": format!("{}", e)}))
+        }
+    };
+
+    let now = chrono::Utc::now().timestamp();
+    let _ = conn.execute(
+        "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('cover_url', ?1, ?2)",
+        rusqlite::params![cover, now],
+    );
+
+    HttpResponse::Ok().json(json!({
+        "status": "success",
+        "message": "Couverture sauvegardée"
+    }))
+}
+
+/// POST /api/account/cover/get
+/// Récupère la couverture du profil.
+pub async fn account_cover_get(
+    req: HttpRequest,
+    body: web::Json<serde_json::Value>,
+) -> HttpResponse {
+    let uq_number = body.get("uq_number").and_then(|v| v.as_str()).unwrap_or("");
+
+    if !crate::auth_guard::ressemble_a_un_uq(uq_number) {
+        return HttpResponse::BadRequest()
+            .json(json!({"status": "error", "message": "Identifiant de compte invalide"}));
+    }
+    if let Err(response) = crate::auth_guard::exiger_soi_ou_owner(&req, uq_number) {
+        return response;
+    }
+
+    let db_path = format!(
+        "data/users/{}.db",
+        uq_number.replace("-", "_").to_lowercase()
+    );
+    let conn = match rusqlite::Connection::open(&db_path) {
+        Ok(c) => c,
+        Err(e) => {
+            return HttpResponse::InternalServerError()
+                .json(json!({"status": "error", "message": format!("{}", e)}))
+        }
+    };
+
+    let cover: String = conn
+        .query_row(
+            "SELECT value FROM settings WHERE key = 'cover_url'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap_or_default();
+
+    HttpResponse::Ok().json(json!({
+        "status": "success",
+        "cover_url": cover
+    }))
+}
+
 /// POST /api/account/font-size/set
 /// Sauvegarde la taille de police
 pub async fn account_font_size_set(
