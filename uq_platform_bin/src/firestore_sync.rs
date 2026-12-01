@@ -26,28 +26,36 @@ struct CompteService {
 static COMPTE: Mutex<Option<Option<CompteService>>> = Mutex::new(None);
 static TOKEN: Mutex<Option<(String, std::time::Instant)>> = Mutex::new(None);
 
+fn lire_json_compte() -> Option<serde_json::Value> {
+    // 1) Contenu JSON direct dans FIREBASE_SERVICE_ACCOUNT.
+    if let Ok(brut) = std::env::var("FIREBASE_SERVICE_ACCOUNT") {
+        if let Ok(v) = serde_json::from_str::<Value>(&brut) {
+            return Some(v);
+        }
+    }
+    // 2) Chemin vers un fichier JSON (FIREBASE_SERVICE_ACCOUNT_FILE,
+    //    ou data/firebase-service-account.json par défaut).
+    let chemin = std::env::var("FIREBASE_SERVICE_ACCOUNT_FILE")
+        .unwrap_or_else(|_| "data/firebase-service-account.json".to_string());
+    std::fs::read_to_string(chemin).ok()
+        .and_then(|brut| serde_json::from_str::<Value>(&brut).ok())
+}
+
 fn compte() -> Option<CompteService> {
     let mut guard = COMPTE.lock().unwrap();
     if guard.is_none() {
-        let lu = std::env::var("FIREBASE_SERVICE_ACCOUNT").ok().and_then(|brut| {
-            serde_json::from_str::<Value>(&brut).ok().map(|v| CompteService {
-                client_email: v["client_email"].as_str().unwrap_or("").to_string(),
-                private_key_pem: v["private_key"].as_str().unwrap_or("").to_string(),
-                project_id: v["project_id"].as_str().unwrap_or("").to_string(),
-            })
-        });
-        *guard = Some(lu);
-    }
-    // On ne peut pas cloner le Mutex guard ; on reconstruit à chaque appel
-    // (le JSON est petit, la lecture env est déjà cachée).
-    std::env::var("FIREBASE_SERVICE_ACCOUNT")
-        .ok()
-        .and_then(|brut| serde_json::from_str::<Value>(&brut).ok())
-        .map(|v| CompteService {
+        let lu = lire_json_compte().map(|v| CompteService {
             client_email: v["client_email"].as_str().unwrap_or("").to_string(),
             private_key_pem: v["private_key"].as_str().unwrap_or("").to_string(),
             project_id: v["project_id"].as_str().unwrap_or("").to_string(),
-        })
+        });
+        *guard = Some(lu);
+    }
+    lire_json_compte().map(|v| CompteService {
+        client_email: v["client_email"].as_str().unwrap_or("").to_string(),
+        private_key_pem: v["private_key"].as_str().unwrap_or("").to_string(),
+        project_id: v["project_id"].as_str().unwrap_or("").to_string(),
+    })
 }
 
 fn access_token() -> Option<String> {

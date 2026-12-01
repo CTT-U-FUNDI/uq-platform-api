@@ -31,6 +31,15 @@ services:
       # Firebase Phone Auth — verification des ID tokens cote /api/verify/firebase
       - key: UQ_FIREBASE_PROJECT_ID
         value: uq-platform-5596b
+      # Projection publique Firestore (zando_items) — JSON du compte de
+      # service Firebase (console → Comptes de service → Générer). Sans
+      # cette variable, les publications restent invisibles sur la vue
+      # publique Zando. Coller le contenu brut du .json adminsdk.
+      - key: FIREBASE_SERVICE_ACCOUNT
+        sync: false
+      # Alternative : chemin d'un fichier JSON déposé dans le conteneur
+      # - key: FIREBASE_SERVICE_ACCOUNT_FILE
+      #   sync: false
       # Backup users/*.db → repo GitHub privé chiffré (persistance free tier)
       - key: UQ_BACKUP_REPO
         value: eliezernsarhaza-cpu/uq-users-backup
