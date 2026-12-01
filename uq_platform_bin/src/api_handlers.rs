@@ -5593,6 +5593,35 @@ pub async fn zando_items_list(
         });
     }
 
+    // ===== IDENTITÉ VENDEUR PUBLIQUE =====
+    // Le flux affiche le pseudo et la vraie photo — jamais le numéro UQ.
+    {
+        let idx = crate::uq_index::UqIndex::shared("uq_index.db");
+        let mut cache: std::collections::HashMap<String, (String, String)> =
+            std::collections::HashMap::new();
+        for it in items.iter_mut() {
+            let sid = it
+                .get("shop_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            if sid.is_empty() {
+                continue;
+            }
+            let ident = cache
+                .entry(sid.clone())
+                .or_insert_with(|| idx.pseudo_and_photo(&sid).unwrap_or_default());
+            if let Some(obj) = it.as_object_mut() {
+                if !ident.0.is_empty() {
+                    obj.insert("seller_pseudo".to_string(), json!(ident.0));
+                }
+                if !ident.1.is_empty() {
+                    obj.insert("seller_photo".to_string(), json!(ident.1));
+                }
+            }
+        }
+    }
+
     // ===== ALLÈGEMENT BAS DÉBIT / BASSE GAMME =====
     // ?limit=N → max N items (défaut 50, plafond 500).
     // ?slim=1 → retire media_urls/description (liste compacte, les
@@ -12709,6 +12738,38 @@ pub async fn account_profile_update(
         return response;
     }
     let index = crate::uq_index::UqIndex::shared("uq_index.db");
+
+    // Pseudo public : 1 changement / 7 jours, unicité insensible à la casse.
+    if let Some(pseudo) = body.get("pseudo").and_then(|v| v.as_str()) {
+        if !pseudo.trim().is_empty() {
+            match index.update_pseudo(uq, pseudo) {
+                Ok(()) => {}
+                Err(e) if e.starts_with("COOLDOWN:") => {
+                    let jours: i64 = e[9..].parse().unwrap_or(7);
+                    return HttpResponse::TooManyRequests().json(json!({
+                        "status": "error",
+                        "code": "PSEUDO_COOLDOWN",
+                        "days_left": jours,
+                        "message": format!("Pseudo modifiable dans {} jour{} — 1 changement toutes les 7 jours.", jours, if jours > 1 { "s" } else { "" })
+                    }));
+                }
+                Err(e) if e.starts_with("PRIS:") => {
+                    return HttpResponse::Conflict().json(json!({
+                        "status": "error",
+                        "code": "PSEUDO_TAKEN",
+                        "message": e[5..].to_string()
+                    }));
+                }
+                Err(e) => {
+                    return HttpResponse::BadRequest().json(json!({
+                        "status": "error",
+                        "message": e
+                    }));
+                }
+            }
+        }
+    }
+
     let r = index.update_profile_full(
         uq,
         body.get("ville_provenance").and_then(|v| v.as_str()),

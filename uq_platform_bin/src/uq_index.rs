@@ -120,6 +120,8 @@ impl UqIndex {
             // kyc_level : 1 = vérifié (toutes restrictions levées), 0 = non.
             "ALTER TABLE uq_index ADD COLUMN kyc_hash TEXT DEFAULT ''",
             "ALTER TABLE uq_index ADD COLUMN kyc_level INTEGER DEFAULT 0",
+            // Changement de pseudo : 1 fois tous les 7 jours maximum.
+            "ALTER TABLE uq_index ADD COLUMN pseudo_updated_at INTEGER DEFAULT 0",
         ];
         for sql in migrations_profil.iter() {
             let _ = conn.execute(sql, []);
@@ -326,6 +328,82 @@ impl UqIndex {
             .ok();
         }
         Ok(())
+    }
+
+    /// Modifie le pseudo public — 1 changement tous les 7 jours maximum.
+    /// Retourne Err("COOLDOWN:<jours>") / Err("PRIS:<msg>") / Err(<msg>).
+    pub fn update_pseudo(&self, uq_number: &str, new_pseudo: &str) -> Result<(), String> {
+        let p = new_pseudo.trim();
+        if p.len() < 3
+            || p.len() > 20
+            || !p
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+        {
+            return Err(
+                "Pseudo invalide : 3 à 20 caractères (lettres, chiffres, _ - .)".to_string(),
+            );
+        }
+        let conn = self.conn.lock().unwrap();
+        let now = chrono::Utc::now().timestamp();
+
+        let (current, last): (String, i64) = conn
+            .query_row(
+                "SELECT uq_pseudo, COALESCE(pseudo_updated_at, 0) FROM uq_index WHERE uq_number = ?1",
+                params![uq_number],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .map_err(|e| e.to_string())?;
+
+        if current.eq_ignore_ascii_case(p) {
+            return Ok(()); // inchangé : pas un changement
+        }
+
+        // Fenêtre de 7 jours — pseudo_updated_at = 0 → jamais modifié.
+        if last > 0 {
+            let ecoule = now - last;
+            if ecoule < 7 * 86400 {
+                let reste = (7 * 86400 - ecoule + 86399) / 86400;
+                return Err(format!("COOLDOWN:{}", reste.max(1)));
+            }
+        }
+
+        // Unicité insensible à la casse (uq_pseudo UNIQUE + normalized_pseudo).
+        let norm = p
+            .to_lowercase()
+            .replace(['.', '-', '_'], "");
+        let pris: bool = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM uq_index
+                  WHERE uq_number <> ?3
+                    AND (LOWER(uq_pseudo) = LOWER(?1) OR normalized_pseudo = ?2))",
+                params![p, norm, uq_number],
+                |row| row.get(0),
+            )
+            .unwrap_or(false);
+        if pris {
+            return Err("PRIS:Ce pseudo est déjà utilisé".to_string());
+        }
+
+        conn.execute(
+            "UPDATE uq_index SET uq_pseudo = ?1, normalized_pseudo = ?2, pseudo_updated_at = ?3
+             WHERE uq_number = ?4",
+            params![p, norm, now, uq_number],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    /// Identité publique (pseudo + photo) d'un compte — pour annoter les
+    /// contenus du flux sans exposer le numéro UQ.
+    pub fn pseudo_and_photo(&self, uq: &str) -> Option<(String, String)> {
+        let conn = self.conn.lock().unwrap();
+        conn.query_row(
+            "SELECT uq_pseudo, COALESCE(photo_url, '') FROM uq_index WHERE uq_number = ?1",
+            params![uq],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .ok()
     }
 
     /// Hash SHA-256 avec iterations (1000) avec iterations (1000)
