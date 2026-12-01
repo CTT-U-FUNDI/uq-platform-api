@@ -276,6 +276,11 @@ impl Database {
         // table rase a chaque redemarrage du serveur.
         db.charger_messages_sqlite();
 
+        // Préremplissage des plaques mini ville : les communes de Kinshasa
+        // sont posees d'office ; les utilisateurs affinent ensuite avec
+        // leurs quartiers — la carte UQ se dessine seule.
+        db.seed_zones_kinshasa();
+
         db.save();
 
         // Replay WAL entries since last snapshot into in-memory state (idempotent by op_id)
@@ -772,6 +777,36 @@ impl Database {
 
         CREATE INDEX IF NOT EXISTS idx_connexion_avis_annonce
             ON connexion_avis (annonce_id);
+
+        -- Plaques mini ville : zones/quartiers nommes a l'interieur des
+        -- villes. Un item ou une boutique est rattache a une zone par sa
+        -- position GPS (lat/lng) — pas de coordonnees saisies a la main.
+        CREATE TABLE IF NOT EXISTS uq_zones (
+            id TEXT PRIMARY KEY,
+            nom TEXT NOT NULL,
+            ville TEXT NOT NULL DEFAULT '',
+            lat REAL NOT NULL,
+            lng REAL NOT NULL,
+            rayon_m REAL NOT NULL DEFAULT 800.0,
+            cree_par TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            UNIQUE(ville, nom)
+        );
+        CREATE INDEX IF NOT EXISTS idx_uq_zones_ville ON uq_zones(ville);
+
+        -- Presence de zone : derniere zone detectee par utilisateur.
+        -- Permet le « Bienvenue dans <ville, quartier> » au changement.
+        -- zone_vue memorise la derniere plaque deja accueillie : la popup
+        -- de bienvenue ne se montre qu'une fois par plaque (zone verrouillee).
+        CREATE TABLE IF NOT EXISTS uq_presence (
+            uq TEXT PRIMARY KEY,
+            zone_nom TEXT NOT NULL DEFAULT '',
+            ville TEXT NOT NULL DEFAULT '',
+            zone_vue TEXT NOT NULL DEFAULT '',
+            lat REAL,
+            lng REAL,
+            updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
 
         CREATE INDEX IF NOT EXISTS idx_drafts_user ON drafts(user_id);
             CREATE INDEX IF NOT EXISTS idx_accounts_id ON accounts (id);
@@ -2439,7 +2474,9 @@ impl Database {
                     published_at = datetime('now'),
                     expires_at = CASE WHEN item_type = 'boutique'
                                       THEN NULL
-                                      ELSE datetime('now', '+48 hours') END
+                                      ELSE datetime('now', '+' || CASE
+                                        WHEN COALESCE(price_usd, 0) >= 500 THEN '96'
+                                        ELSE '48' END || ' hours') END
               WHERE id = ?1 AND shop_id = ?2 AND sold = 0",
                 rusqlite::params![id, shop_id],
             )
@@ -3060,6 +3097,297 @@ impl Database {
     /// Connexion SQLite principale partagée avec les modules de routes.
     pub fn connexion(&self) -> Result<PooledConnection<SqliteConnectionManager>, String> {
         self.sqlite_pool.get().map_err(|e| e.to_string())
+    }
+
+    // ==================== PLAQUES MINI VILLE (uq_zones) ====================
+
+    /// Toutes les zones, optionnellement filtrees par ville.
+    pub fn zones_list(&self, ville: Option<&str>) -> Vec<serde_json::Value> {
+        let conn = match self.sqlite_pool.get() {
+            Ok(c) => c,
+            Err(_) => return vec![],
+        };
+        let (sql, params): (&str, Vec<String>) = match ville {
+            Some(v) if !v.is_empty() => (
+                "SELECT id, nom, ville, lat, lng, rayon_m, cree_par, created_at FROM uq_zones WHERE ville = ?1 ORDER BY nom",
+                vec![v.to_string()],
+            ),
+            _ => (
+                "SELECT id, nom, ville, lat, lng, rayon_m, cree_par, created_at FROM uq_zones ORDER BY ville, nom",
+                vec![],
+            ),
+        };
+        let mut stmt = match conn.prepare(sql) {
+            Ok(s) => s,
+            Err(_) => return vec![],
+        };
+        let rows = match stmt.query_map(rusqlite::params_from_iter(params.iter()), |row| {
+            Ok(serde_json::json!({
+                "id": row.get::<_, String>(0)?,
+                "nom": row.get::<_, String>(1)?,
+                "ville": row.get::<_, String>(2)?,
+                "lat": row.get::<_, f64>(3)?,
+                "lng": row.get::<_, f64>(4)?,
+                "rayon_m": row.get::<_, f64>(5)?,
+                "cree_par": row.get::<_, String>(6)?,
+                "created_at": row.get::<_, String>(7)?,
+            }))
+        }) {
+            Ok(r) => r,
+            Err(_) => return vec![],
+        };
+        rows.filter_map(|r| r.ok()).collect()
+    }
+
+    /// Cree une plaque/zone. Refuse un doublon (ville, nom).
+    pub fn zone_create(
+        &self,
+        nom: &str,
+        ville: &str,
+        lat: f64,
+        lng: f64,
+        rayon_m: f64,
+        cree_par: &str,
+    ) -> Result<serde_json::Value, String> {
+        let nom = nom.trim();
+        if nom.is_empty() {
+            return Err("nom_requis".to_string());
+        }
+        if !(lat >= -90.0 && lat <= 90.0) || !(lng >= -180.0 && lng <= 180.0) {
+            return Err("coordonnees_invalides".to_string());
+        }
+        let rayon = rayon_m.clamp(100.0, 50_000.0);
+        let conn = self.sqlite_pool.get().map_err(|e| e.to_string())?;
+        let id = format!(
+            "zone_{}",
+            chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        );
+        conn.execute(
+            "INSERT INTO uq_zones (id, nom, ville, lat, lng, rayon_m, cree_par)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            rusqlite::params![id, nom, ville.trim(), lat, lng, rayon, cree_par],
+        )
+        .map_err(|e| {
+            if e.to_string().contains("UNIQUE") {
+                "zone_existe_deja".to_string()
+            } else {
+                e.to_string()
+            }
+        })?;
+        Ok(serde_json::json!({
+            "id": id, "nom": nom, "ville": ville.trim(),
+            "lat": lat, "lng": lng, "rayon_m": rayon,
+        }))
+    }
+
+    /// Zone complete (json) contenant un point GPS — la plus petite
+    /// zone gagnante en cas de recouvrement.
+    pub fn zone_at_point_json(&self, lat: f64, lng: f64) -> Option<serde_json::Value> {
+        let zones = self.zones_list(None);
+        let mut best: Option<(f64, serde_json::Value)> = None;
+        for z in zones {
+            let (Some(zlat), Some(zlng)) = (
+                z.get("lat").and_then(|v| v.as_f64()),
+                z.get("lng").and_then(|v| v.as_f64()),
+            ) else {
+                continue;
+            };
+            let rayon = z.get("rayon_m").and_then(|v| v.as_f64()).unwrap_or(800.0);
+            let d_m = distance_m(lat, lng, zlat, zlng);
+            if d_m <= rayon {
+                // recouvrement : la zone la plus petite (precise) gagne
+                let score = rayon;
+                if best.as_ref().map(|(r, _)| score < *r).unwrap_or(true) {
+                    best = Some((score, z));
+                }
+            }
+        }
+        best.map(|(_, z)| z)
+    }
+
+    /// Nom de la zone contenant un point GPS.
+    pub fn zone_at_point(&self, lat: f64, lng: f64) -> Option<String> {
+        self.zone_at_point_json(lat, lng)
+            .and_then(|z| z.get("nom").and_then(|v| v.as_str()).map(|s| s.to_string()))
+            .filter(|n| !n.is_empty())
+    }
+
+    /// Presence de zone : enregistre la position de l'utilisateur et
+    /// detecte le changement de plaque. La popup « Bienvenue » n'est
+    /// renvoyee qu'une fois par plaque (zone_vue la verrouille).
+    /// Retourne (ancienne_zone, json presence courant, message bienvenue).
+    pub fn presence_update(
+        &self,
+        uq: &str,
+        lat: f64,
+        lng: f64,
+    ) -> Result<(Option<String>, serde_json::Value, Option<String>), String> {
+        let conn = self.sqlite_pool.get().map_err(|e| e.to_string())?;
+        let (ancienne, zone_vue): (Option<String>, String) = conn
+            .query_row(
+                "SELECT zone_nom, zone_vue FROM uq_presence WHERE uq = ?1",
+                [uq],
+                |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+            )
+            .map(|(z, v)| (if z.is_empty() { None } else { Some(z) }, v))
+            .unwrap_or((None, String::new()));
+
+        let zone = self.zone_at_point_json(lat, lng);
+        let nouvelle = zone
+            .as_ref()
+            .and_then(|z| z.get("nom").and_then(|v| v.as_str()))
+            .map(|s| s.to_string());
+        let ville = zone
+            .as_ref()
+            .and_then(|z| z.get("ville").and_then(|v| v.as_str()))
+            .map(|s| s.to_string())
+            .unwrap_or_default();
+
+        // Membres UQ deja presents dans cette plaque (hors soi).
+        let membres: i64 = nouvelle
+            .as_ref()
+            .and_then(|n| {
+                conn.query_row(
+                    "SELECT COUNT(*) FROM uq_presence WHERE zone_nom = ?1 AND uq != ?2",
+                    rusqlite::params![n, uq],
+                    |row| row.get(0),
+                )
+                .ok()
+            })
+            .unwrap_or(0);
+
+        // La plaque change ET n'a jamais ete annoncee a cet utilisateur.
+        let doit_accueillir =
+            nouvelle.is_some() && ancienne.as_deref() != nouvelle.as_deref()
+                && zone_vue != nouvelle.clone().unwrap_or_default();
+
+        let bienvenue = if doit_accueillir {
+            nouvelle.as_ref().map(|n| {
+                let lieu = if ville.is_empty() {
+                    n.clone()
+                } else {
+                    format!("{}, {}", ville, n)
+                };
+                if membres > 0 {
+                    format!(
+                        "Bienvenue à {} — {} membres UQ déjà ici. Trouve tes besoins, crée tes opportunités, gagne avec UQ.",
+                        lieu, membres + 1
+                    )
+                } else {
+                    format!(
+                        "Bienvenue à {} — sois le premier à t'y installer : trouve tes besoins, crée tes opportunités, gagne avec UQ.",
+                        lieu
+                    )
+                }
+            })
+        } else {
+            None
+        };
+
+        // Verrou : la plaque accueillie devient la derniere vue.
+        let zone_vue_new = if doit_accueillir {
+            nouvelle.clone().unwrap_or_default()
+        } else {
+            zone_vue
+        };
+
+        conn.execute(
+            "INSERT INTO uq_presence (uq, zone_nom, ville, zone_vue, lat, lng, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, datetime('now'))
+             ON CONFLICT(uq) DO UPDATE SET
+               zone_nom = excluded.zone_nom,
+               ville = excluded.ville,
+               zone_vue = excluded.zone_vue,
+               lat = excluded.lat,
+               lng = excluded.lng,
+               updated_at = excluded.updated_at",
+            rusqlite::params![
+                uq,
+                nouvelle.clone().unwrap_or_default(),
+                ville.clone(),
+                zone_vue_new,
+                lat,
+                lng
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+
+        let courant = serde_json::json!({
+            "zone": nouvelle,
+            "ville": ville,
+            "membres": if nouvelle.is_some() { membres + 1 } else { 0 },
+        });
+        Ok((ancienne, courant, bienvenue))
+    }
+
+    /// Semence les zones de depart : les 24 communes de Kinshasa avec leur
+    /// centre approximatif et un rayon de 1,5 km. INSERT OR IGNORE : les
+    /// zones creees par les utilisateurs ne sont jamais ecrasees.
+    fn seed_zones_kinshasa(&self) {
+        const VILLE: &str = "Kinshasa";
+        const COMMUNES: &[(&str, f64, f64)] = &[
+            ("Kinshasa", -4.3276, 15.3136),
+            ("Bandalungwa", -4.3587, 15.2977),
+            ("Barumbu", -4.2740, 15.3190),
+            ("Bumbu", -4.4330, 15.4000),
+            ("Gombe", -4.2950, 15.3130),
+            ("Kalamu", -4.4050, 15.2800),
+            ("Kasa-Vubu", -4.3300, 15.2900),
+            ("Kintambo", -4.4460, 15.3050),
+            ("Kisenso", -4.3980, 15.2520),
+            ("Lemba", -4.3900, 15.2650),
+            ("Limete", -4.3950, 15.2750),
+            ("Lingwala", -4.3050, 15.2850),
+            ("Makala", -4.4350, 15.3350),
+            ("Maluku", -4.4500, 15.4500),
+            ("Masina", -4.3900, 15.3300),
+            ("Matete", -4.4600, 15.3700),
+            ("Mont-Ngafula", -4.4800, 15.2200),
+            ("Ndjili", -4.4300, 15.3600),
+            ("Ngaba", -4.3250, 15.2700),
+            ("Ngaliema", -4.2950, 15.2350),
+            ("Ngiri-Ngiri", -4.4600, 15.2500),
+            ("Nsele", -4.3800, 15.4300),
+            ("Selembao", -4.4100, 15.4150),
+        ];
+        let Ok(conn) = self.sqlite_pool.get() else {
+            return;
+        };
+        // Migration douce : zone_vue ajoutee apres la premiere version
+        // de uq_presence — ALTER echoue silencieusement si deja presente.
+        let _ = conn.execute(
+            "ALTER TABLE uq_presence ADD COLUMN zone_vue TEXT NOT NULL DEFAULT ''",
+            [],
+        );
+        for (nom, lat, lng) in COMMUNES {
+            let id = format!("zone_seed_{}", nom.to_lowercase().replace(' ', "_"));
+            let _ = conn.execute(
+                "INSERT OR IGNORE INTO uq_zones (id, nom, ville, lat, lng, rayon_m, cree_par)
+                 VALUES (?1, ?2, ?3, ?4, ?5, 1500.0, 'systeme')",
+                rusqlite::params![id, nom, VILLE, lat, lng],
+            );
+        }
+    }
+
+    /// Zones triees par distance a un point (pour « pres de moi »).
+    pub fn zones_near(&self, lat: f64, lng: f64, rayon_km: f64) -> Vec<serde_json::Value> {
+        let mut zones: Vec<(f64, serde_json::Value)> = self
+            .zones_list(None)
+            .into_iter()
+            .filter_map(|z| {
+                let zlat = z.get("lat").and_then(|v| v.as_f64())?;
+                let zlng = z.get("lng").and_then(|v| v.as_f64())?;
+                let d = distance_m(lat, lng, zlat, zlng) / 1000.0;
+                if d <= rayon_km { Some((d, z)) } else { None }
+            })
+            .collect();
+        zones.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        zones.into_iter().map(|(d, mut z)| {
+            if let Some(obj) = z.as_object_mut() {
+                obj.insert("distance_km".to_string(), serde_json::json!((d * 10.0).round() / 10.0));
+            }
+            z
+        }).collect()
     }
 
     /// Like persistant (table `publication_likes`, source de vérité).
@@ -4078,4 +4406,14 @@ mod chat_messages_tests {
         );
         nettoyer(&json, &sqlite);
     }
+}
+
+/// Distance en metres entre deux points GPS (haversine).
+pub fn distance_m(lat1: f64, lng1: f64, lat2: f64, lng2: f64) -> f64 {
+    const R: f64 = 6_371_000.0;
+    let dlat = (lat2 - lat1).to_radians();
+    let dlng = (lng2 - lng1).to_radians();
+    let a = (dlat / 2.0).sin().powi(2)
+        + lat1.to_radians().cos() * lat2.to_radians().cos() * (dlng / 2.0).sin().powi(2);
+    2.0 * R * a.sqrt().asin()
 }

@@ -5424,12 +5424,7 @@ pub async fn zando_item_create(
         .and_then(|v| v.as_u64())
         .unwrap_or(0) as u32;
 
-    // ===== VENTE SOLO (sans KYC, gratuite, 24h) =====
-    // Un vendeur solo publie un petit service/produit : pas de KYC
-    // requis, pas de BORB, pas d'escrow, pas de monétisation UQ/wifi.
-    // Le contenu reste dans le flux 24h puis expire automatiquement.
-    // Interactions autorisées : commentaires, likes, vente du contenu
-    // NON vérifié. Le contenu vérifié (KYC) reste réservé.
+    // VENTE SOLO (sans KYC) : le type historique 'solo' ne porte pas de prix.
     let est_solo = item_type == "solo";
 
     match db.create_shop_item(
@@ -5446,15 +5441,14 @@ pub async fn zando_item_create(
         commission_rate,
     ) {
         Ok(id) => {
-            // Solo : expiration automatique à 24h (flux éphémère).
-            // IMPORTANT : expires_at est stocké en format datetime TEXT
-            // ('YYYY-MM-DD HH:MM:SS'), comme le reste de shop_items —
-            // synchroniser_elements_expires compare avec datetime('now').
-            if est_solo {
+            // Durée de vie dès la création (le publish la recalcule) :
+            // 48 h, ou 96 h dès 500 USD. Les vitrines n'expirent pas.
+            if item_type != "boutique" {
+                let heures = if price_usd >= 500.0 { 96 } else { 48 };
                 let _ = db.conn().map(|conn| {
                     let _ = conn.execute(
-                        "UPDATE shop_items SET expires_at = datetime('now', '+24 hours') WHERE id = ?1",
-                        rusqlite::params![id]
+                        "UPDATE shop_items SET expires_at = datetime('now', ?2) WHERE id = ?1",
+                        rusqlite::params![id, format!("+{} hours", heures)]
                     );
                 });
             }
@@ -5551,6 +5545,54 @@ pub async fn zando_items_list(
         }
     }
 
+    // ===== PLAQUES MINI VILLE (zones/quartiers) =====
+    // Chaque item geolocalise est annote du nom de sa zone ; ?zone= filtre.
+    let zone_filter = query
+        .get("zone")
+        .map(|v| v.trim().to_lowercase())
+        .filter(|v| !v.is_empty());
+    {
+        let zones = db.zones_list(None);
+        if !zones.is_empty() {
+            for it in items.iter_mut() {
+                let pos = it
+                    .get("latitude")
+                    .and_then(|v| v.as_f64())
+                    .zip(it.get("longitude").and_then(|v| v.as_f64()));
+                if let Some((ila, ilo)) = pos {
+                    let mut best: Option<(f64, String)> = None;
+                    for z in &zones {
+                        let Some(zlat) = z.get("lat").and_then(|v| v.as_f64()) else { continue };
+                        let Some(zlng) = z.get("lng").and_then(|v| v.as_f64()) else { continue };
+                        let rayon = z.get("rayon_m").and_then(|v| v.as_f64()).unwrap_or(800.0);
+                        let d_m = crate::database::distance_m(ila, ilo, zlat, zlng);
+                        if d_m <= rayon
+                            && best.as_ref().map(|(r, _)| rayon < *r).unwrap_or(true)
+                        {
+                            best = Some((
+                                rayon,
+                                z.get("nom").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                            ));
+                        }
+                    }
+                    if let Some((_, nom)) = best {
+                        if let Some(obj) = it.as_object_mut() {
+                            obj.insert("zone".to_string(), serde_json::json!(nom));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if let Some(zf) = &zone_filter {
+        items.retain(|it| {
+            it.get("zone")
+                .and_then(|v| v.as_str())
+                .map(|n| n.to_lowercase() == *zf)
+                .unwrap_or(false)
+        });
+    }
+
     // ===== ALLÈGEMENT BAS DÉBIT / BASSE GAMME =====
     // ?limit=N → max N items (défaut 50, plafond 500).
     // ?slim=1 → retire media_urls/description (liste compacte, les
@@ -5577,6 +5619,105 @@ pub async fn zando_items_list(
         "total": items.len()
     }))
 }
+/// GET /api/zones?ville= — plaques mini ville (meme auth que le flux).
+pub async fn zones_list(
+    req: actix_web::HttpRequest,
+    query: web::Query<std::collections::HashMap<String, String>>,
+) -> HttpResponse {
+    if let Err(r) = crate::auth_guard::exiger_auth(&req) {
+        return r;
+    }
+    let db = Database::shared("uq_platform_db.json");
+    let ville = query.get("ville").map(|v| v.as_str());
+    let zones = db.zones_list(ville);
+    HttpResponse::Ok().json(json!({"status":"success","zones":zones,"total":zones.len()}))
+}
+
+/// GET /api/zones/near?lat=&lng=&rayon= — zones triees par distance.
+pub async fn zones_near(
+    req: actix_web::HttpRequest,
+    query: web::Query<std::collections::HashMap<String, String>>,
+) -> HttpResponse {
+    if let Err(r) = crate::auth_guard::exiger_auth(&req) {
+        return r;
+    }
+    let lat: f64 = match query.get("lat").and_then(|v| v.parse().ok()) {
+        Some(v) => v,
+        None => return HttpResponse::BadRequest().json(json!({"status":"error","message":"lat_requise"})),
+    };
+    let lng: f64 = match query.get("lng").and_then(|v| v.parse().ok()) {
+        Some(v) => v,
+        None => return HttpResponse::BadRequest().json(json!({"status":"error","message":"lng_requise"})),
+    };
+    let rayon_km: f64 = query.get("rayon").and_then(|v| v.parse().ok()).unwrap_or(25.0);
+    let db = Database::shared("uq_platform_db.json");
+    let zones = db.zones_near(lat, lng, rayon_km);
+    HttpResponse::Ok().json(json!({"status":"success","zones":zones,"total":zones.len()}))
+}
+
+/// POST /api/zones {nom, ville, lat, lng, rayon_m} — un utilisateur trace
+/// sa plaque : la carte UQ se dessine au fur et a mesure.
+pub async fn zone_create(
+    req: actix_web::HttpRequest,
+    body: web::Json<serde_json::Value>,
+) -> HttpResponse {
+    let claims = match crate::auth_guard::exiger_auth(&req) {
+        Ok(c) => c,
+        Err(r) => return r,
+    };
+    let nom = body.get("nom").and_then(|v| v.as_str()).unwrap_or("");
+    let ville = body.get("ville").and_then(|v| v.as_str()).unwrap_or("");
+    let lat = body.get("lat").and_then(|v| v.as_f64());
+    let lng = body.get("lng").and_then(|v| v.as_f64());
+    let rayon_m = body.get("rayon_m").and_then(|v| v.as_f64()).unwrap_or(800.0);
+    let (Some(lat), Some(lng)) = (lat, lng) else {
+        return HttpResponse::BadRequest().json(json!({"status":"error","message":"lat_lng_requis"}));
+    };
+    let db = Database::shared("uq_platform_db.json");
+    match db.zone_create(nom, ville, lat, lng, rayon_m, &claims.sub) {
+        Ok(zone) => HttpResponse::Ok().json(json!({"status":"success","zone":zone})),
+        Err(e) if e == "zone_existe_deja" => HttpResponse::Conflict()
+            .json(json!({"status":"error","message":"Cette plaque existe deja dans cette ville"})),
+        Err(e) if e == "nom_requis" => HttpResponse::BadRequest()
+            .json(json!({"status":"error","message":"Le nom de la plaque est requis"})),
+        Err(e) if e == "coordonnees_invalides" => HttpResponse::BadRequest()
+            .json(json!({"status":"error","message":"Coordonnees invalides"})),
+        Err(e) => HttpResponse::InternalServerError()
+            .json(json!({"status":"error","message":e})),
+    }
+}
+
+/// POST /api/zones/presence {lat, lng} — le telephone rapporte sa position ;
+/// si l'utilisateur a change de plaque, le serveur le detecte et l'app
+/// affiche « Bienvenue dans <ville>, <quartier> ».
+pub async fn zone_presence(
+    req: actix_web::HttpRequest,
+    body: web::Json<serde_json::Value>,
+) -> HttpResponse {
+    let claims = match crate::auth_guard::exiger_auth(&req) {
+        Ok(c) => c,
+        Err(r) => return r,
+    };
+    let lat = body.get("lat").and_then(|v| v.as_f64());
+    let lng = body.get("lng").and_then(|v| v.as_f64());
+    let (Some(lat), Some(lng)) = (lat, lng) else {
+        return HttpResponse::BadRequest().json(json!({"status":"error","message":"lat_lng_requis"}));
+    };
+    let db = Database::shared("uq_platform_db.json");
+    match db.presence_update(&claims.sub, lat, lng) {
+        Ok((_ancienne, courant, bienvenue)) => {
+            HttpResponse::Ok().json(json!({
+                "status": "success",
+                "presence": courant,
+                "changement": bienvenue.is_some(),
+                "bienvenue": bienvenue
+            }))
+        }
+        Err(e) => HttpResponse::InternalServerError()
+            .json(json!({"status":"error","message":e})),
+    }
+}
+
 pub async fn zando_items_get(req: actix_web::HttpRequest, path: web::Path<String>) -> HttpResponse {
     // 🔐 SÉCURITÉ (vague 1) — USER : JWT obligatoire
     // 🔐 SÉCURITÉ (vague 1) — USER : accès à SES données (ou owner)

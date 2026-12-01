@@ -96,6 +96,8 @@ fn uq_par_telephone(conn: &Connection, e164: &str) -> Option<String> {
 // ====================
 // POST /api/aidant/ajouter — auth JWT
 // body: { "telephone": "+243...", "nom": "optional" }
+//    ou { "uq_aidant": "UQ-XXXXXXXX" } — l'aidant doit alors avoir un
+//    compte UQ existant : son téléphone est résolu depuis identities.
 // Envoie le code OTP SUR LE TÉLÉPHONE DE L'AIDANT.
 // ====================
 pub async fn aidant_ajouter(req: HttpRequest, body: web::Json<serde_json::Value>) -> HttpResponse {
@@ -110,6 +112,12 @@ pub async fn aidant_ajouter(req: HttpRequest, body: web::Json<serde_json::Value>
         .and_then(|v| v.as_str())
         .unwrap_or("")
         .trim();
+    let uq_aidant = body
+        .get("uq_aidant")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_uppercase();
     let nom = body
         .get("nom")
         .and_then(|v| v.as_str())
@@ -117,14 +125,64 @@ pub async fn aidant_ajouter(req: HttpRequest, body: web::Json<serde_json::Value>
         .trim()
         .to_string();
 
-    let e164 = match crate::verify_routes::analyser_telephone(saisie) {
-        Some(n) => n.e164,
-        None => {
+    // Désignation par numéro UQ : le compte de l'aidant doit exister, on
+    // récupère son téléphone depuis identities pour envoyer le code.
+    let mut uq_aidant_resolu: Option<String> = None;
+    let e164 = if !uq_aidant.is_empty() {
+        if uq_aidant.eq_ignore_ascii_case(&uq) {
             return HttpResponse::BadRequest().json(json!({
                 "status": "error",
-                "code": "TELEPHONE_INVALIDE",
-                "message": "Ce numéro n'existe pas ou est incomplet."
-            }))
+                "code": "AIDANT_SOI_MEME",
+                "message": "Tu ne peux pas être ton propre aidant."
+            }));
+        }
+        let conn = match ouvrir_index() {
+            Ok(c) => c,
+            Err(e) => {
+                return HttpResponse::InternalServerError().json(json!({
+                    "status": "error", "message": e
+                }))
+            }
+        };
+        let tel = conn
+            .query_row(
+                "SELECT telephone FROM identities WHERE uq_number = ?1",
+                params![uq_aidant],
+                |r| r.get::<_, String>(0),
+            )
+            .optional();
+        match tel {
+            Ok(Some(t)) if !t.trim().is_empty() => {
+                uq_aidant_resolu = Some(uq_aidant.clone());
+                match crate::verify_routes::analyser_telephone(&t) {
+                    Some(n) => n.e164,
+                    None => {
+                        return HttpResponse::BadRequest().json(json!({
+                            "status": "error",
+                            "code": "AIDANT_SANS_TELEPHONE",
+                            "message": "Ce compte UQ n'a pas de numéro de téléphone utilisable."
+                        }))
+                    }
+                }
+            }
+            _ => {
+                return HttpResponse::BadRequest().json(json!({
+                    "status": "error",
+                    "code": "UQ_INEXISTANT",
+                    "message": "Ce numéro UQ n'a pas de compte. L'aidant doit déjà avoir un compte UQ."
+                }))
+            }
+        }
+    } else {
+        match crate::verify_routes::analyser_telephone(saisie) {
+            Some(n) => n.e164,
+            None => {
+                return HttpResponse::BadRequest().json(json!({
+                    "status": "error",
+                    "code": "TELEPHONE_INVALIDE",
+                    "message": "Ce numéro n'existe pas ou est incomplet."
+                }))
+            }
         }
     };
 
@@ -189,8 +247,10 @@ pub async fn aidant_ajouter(req: HttpRequest, body: web::Json<serde_json::Value>
         }));
     }
 
-    // Résout le UQ de l'aidant s'il a déjà un compte (index phone).
-    if let Some(helper_uq) = uq_par_telephone(&conn, &e164) {
+    // Résout le UQ de l'aidant : déjà connu si désigné par numéro UQ,
+    // sinon via l'index phone (compte existant au moment de la demande).
+    let helper_uq = uq_aidant_resolu.or_else(|| uq_par_telephone(&conn, &e164));
+    if let Some(helper_uq) = helper_uq {
         let _ = conn.execute(
             "UPDATE account_helpers SET helper_uq = ?1 WHERE uq_number = ?2",
             params![helper_uq, uq],

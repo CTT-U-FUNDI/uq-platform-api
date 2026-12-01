@@ -310,6 +310,10 @@ pub fn configure_routes(cfg: &mut web::ServiceConfig) {
             web::get().to(crate::geo_lock_handlers::geo_cities),
         )
         .route(
+            "/api/geo/distance",
+            web::get().to(crate::geo_lock_handlers::geo_distance),
+        )
+        .route(
             "/api/otp/send",
             web::post().to(crate::geo_lock_handlers::otp_send),
         )
@@ -1340,6 +1344,11 @@ pub fn configure_routes(cfg: &mut web::ServiceConfig) {
             "/api/zando/item/{id}/publish",
             web::post().to(zando_item_publish),
         )
+        // ===== PLAQUES MINI VILLE (zones/quartiers du flux) =====
+        .route("/api/zones", web::get().to(zones_list))
+        .route("/api/zones/near", web::get().to(zones_near))
+        .route("/api/zones", web::post().to(zone_create))
+        .route("/api/zones/presence", web::post().to(zone_presence))
         .route("/api/zando/item/{id}/sold", web::post().to(zando_item_sold))
         // Reputation
         .route(

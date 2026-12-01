@@ -164,3 +164,32 @@ pub async fn otp_send(body: web::Json<serde_json::Value>) -> HttpResponse {
 pub async fn otp_verify(body: web::Json<serde_json::Value>) -> HttpResponse {
     crate::verify_routes::verify_confirm(body).await
 }
+
+/// GET /api/geo/distance?lat1=&lon1=&lat2=&lon2= — distance orthodromique
+/// et durée estimée (vitesse urbaine 25 km/h) pour l'itinéraire du flux.
+/// Le tracé pas-à-pas reste délégué à l'app cartographique de l'appareil.
+pub async fn geo_distance(q: web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let parse = |k: &str| q.get(k).and_then(|v| v.parse::<f64>().ok());
+    let (lat1, lon1, lat2, lon2) = match (parse("lat1"), parse("lon1"), parse("lat2"), parse("lon2")) {
+        (Some(a), Some(b), Some(c), Some(d)) => (a, b, c, d),
+        _ => {
+            return HttpResponse::BadRequest().json(json!({
+                "status": "error",
+                "message": "lat1, lon1, lat2, lon2 requis"
+            }))
+        }
+    };
+    const R: f64 = 6371.0;
+    let dlat = (lat2 - lat1).to_radians();
+    let dlon = (lon2 - lon1).to_radians();
+    let a = (dlat / 2.0).sin().powi(2)
+        + lat1.to_radians().cos() * lat2.to_radians().cos() * (dlon / 2.0).sin().powi(2);
+    let km = 2.0 * R * a.sqrt().asin();
+    // 25 km/h en milieu urbain : majorant simple et honnête pour la RDC.
+    let minutes = (km / 25.0 * 60.0).ceil() as u64;
+    HttpResponse::Ok().json(json!({
+        "status": "success",
+        "distance_km": (km * 10.0).round() / 10.0,
+        "duree_min": minutes
+    }))
+}
