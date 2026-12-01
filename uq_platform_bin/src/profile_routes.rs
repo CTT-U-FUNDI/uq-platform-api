@@ -742,6 +742,33 @@ pub async fn profile_stats(req: HttpRequest, path: web::Path<String>) -> HttpRes
         crate::reputation_routes::couleur_dominante(v, b, o2, r, n)
     };
 
+    // Compteurs RÉELS sur les annonces Zando du membre : chaque vue, j'aime,
+    // commentaire et partage enregistré dans item_interactions est agrégé.
+    let items_interactions = {
+        let mut out = json!({"vues": 0, "likes": 0, "commentaires": 0, "partages": 0});
+        if let Ok(mut stmt) = conn.prepare(
+            "SELECT i.type, COUNT(*) FROM item_interactions i
+             JOIN shop_items s ON s.id = i.item_id
+             WHERE s.shop_id = ?1 GROUP BY i.type",
+        ) {
+            if let Ok(rows) = stmt.query_map(rusqlite::params![uq], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+            }) {
+                for r in rows.flatten() {
+                    let key = match r.0.as_str() {
+                        "view" => "vues",
+                        "like" => "likes",
+                        "comment" => "commentaires",
+                        "share" => "partages",
+                        _ => continue,
+                    };
+                    out[key] = json!(r.1);
+                }
+            }
+        }
+        out
+    };
+
     HttpResponse::Ok().json(json!({
         "status": "success",
         "pseudo": pseudo,
@@ -766,6 +793,7 @@ pub async fn profile_stats(req: HttpRequest, path: web::Path<String>) -> HttpRes
             "note_moyenne": (a.note_moyenne * 10.0).round() / 10.0,
             "nb_avis": a.nb_avis,
             "ventes": a.ventes,
+            "items": items_interactions,
             "anciennete_jours": a.anciennete_secs / 86400,
             "kyc_verifie": a.kyc,
         },
