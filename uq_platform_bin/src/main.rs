@@ -23,6 +23,7 @@ mod recommandation;
 mod receipt;
 mod secure_handlers;
 mod security_helpers;
+mod shamir;
 mod security_login;
 mod wal;
 // mod ai_vision; // en pause : dependance ort (ONNX) a installer — route /api/ai/vision desactivee

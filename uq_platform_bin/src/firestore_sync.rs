@@ -163,6 +163,79 @@ pub fn ecrire(document: &str, champs: &Value) -> bool {
         .unwrap_or(false)
 }
 
+/// Inverse de valeur_firestore : {"stringValue":…} → Value simple.
+fn depuis_firestore(v: &Value) -> Value {
+    if let Some(o) = v.as_object() {
+        if let Some(s) = o.get("stringValue") {
+            return Value::String(s.as_str().unwrap_or("").to_string());
+        }
+        if let Some(b) = o.get("booleanValue") {
+            return Value::Bool(b.as_bool().unwrap_or(false));
+        }
+        if let Some(i) = o.get("integerValue") {
+            return i
+                .as_str()
+                .and_then(|s| s.parse::<i64>().ok())
+                .map(|n| json!(n))
+                .unwrap_or(Value::Null);
+        }
+        if let Some(d) = o.get("doubleValue") {
+            return d.as_f64().map(|f| json!(f)).unwrap_or(Value::Null);
+        }
+        if let Some(a) = o.get("arrayValue") {
+            let vals = a
+                .get("values")
+                .and_then(|v| v.as_array())
+                .map(|arr| arr.iter().map(depuis_firestore).collect())
+                .unwrap_or_else(Vec::new);
+            return json!(vals);
+        }
+        if let Some(m) = o.get("mapValue") {
+            let fields = m
+                .get("fields")
+                .and_then(|f| f.as_object())
+                .map(|o| {
+                    o.iter()
+                        .map(|(k, v)| (k.clone(), depuis_firestore(v)))
+                        .collect::<serde_json::Map<_, _>>()
+                })
+                .unwrap_or_default();
+            return Value::Object(fields);
+        }
+        if o.contains_key("nullValue") {
+            return Value::Null;
+        }
+    }
+    v.clone()
+}
+
+/// Lit un document Firestore → champs simples {clé: valeur}.
+/// None si absent, inaccessible ou sans compte de service.
+pub fn lire(document: &str) -> Option<serde_json::Map<String, Value>> {
+    let compte = compte()?;
+    let token = access_token()?;
+    let url = format!(
+        "https://firestore.googleapis.com/v1/projects/{}/databases/(default)/documents/{}",
+        compte.project_id, document
+    );
+    let client = reqwest::blocking::Client::builder()
+        .timeout(std::time::Duration::from_secs(8))
+        .build()
+        .ok()?;
+    let r = client.get(&url).bearer_auth(&token).send().ok()?;
+    if !r.status().is_success() {
+        return None;
+    }
+    let body: Value = r.json().ok()?;
+    let fields = body.get("fields")?.as_object()?;
+    Some(
+        fields
+            .iter()
+            .map(|(k, v)| (k.clone(), depuis_firestore(v)))
+            .collect(),
+    )
+}
+
 /// Supprime un document projeté (no-op sans compte de service).
 pub fn supprimer(document: &str) -> bool {
     let Some(compte) = compte() else { return false };

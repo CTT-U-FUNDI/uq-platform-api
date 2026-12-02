@@ -570,6 +570,62 @@ fn sauvegarder() -> usize {
     pousses + sauvegarder_systeme(&repo, &token, &tmp)
 }
 
+/// Upload brut (non chiffré) d'un petit fichier vers le repo backup —
+/// utilisé pour les parts Shamir du vault (inutiles sans k parts).
+/// `chemin` = ex. "vault/UQ-1.s3". No-op silencieux si inactif.
+pub fn envoyer_vers_backup(chemin: &str, contenu: &[u8]) -> bool {
+    if !actif() {
+        return false;
+    }
+    let repo = match env("UQ_BACKUP_REPO") {
+        Some(r) => r,
+        None => return false,
+    };
+    let token = match env("GITHUB_TOKEN") {
+        Some(t) => t,
+        None => return false,
+    };
+    if contenu.len() > TAILLE_MAX {
+        return github_put_gros(&repo, &token, chemin, contenu, "vault share");
+    }
+    let tmp = std::env::temp_dir().join("uq_backup_sha_pub.json");
+    let sha = if github_get(&repo, &token, chemin, false, &tmp) == 200 {
+        std::fs::read(&tmp)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+            .and_then(|v| v.get("sha").and_then(|s| s.as_str()).map(|s| s.to_string()))
+    } else {
+        None
+    };
+    github_put(
+        &repo,
+        &token,
+        chemin,
+        contenu,
+        "vault share",
+        sha.as_deref(),
+    )
+}
+
+/// Télécharge un fichier brut du repo backup (accept raw > 1 Mio).
+/// None si absent/inactif. Utilisé pour récupérer les parts vault.
+pub fn telecharger_depuis_backup(chemin: &str) -> Option<Vec<u8>> {
+    if !actif() {
+        return None;
+    }
+    let repo = env("UQ_BACKUP_REPO")?;
+    let token = env("GITHUB_TOKEN")?;
+    let out = std::env::temp_dir().join(format!(
+        "uq_backup_dl_{}_{}",
+        std::process::id(),
+        chemin.replace('/', "_")
+    ));
+    if github_get(&repo, &token, chemin, true, &out) != 200 {
+        return None;
+    }
+    std::fs::read(&out).ok()
+}
+
 /// Démarre la boucle : restauration immédiate puis sauvegarde périodique.
 /// À appeler tôt dans main(), AVANT tout accès à data/users/.
 pub fn demarrer() {

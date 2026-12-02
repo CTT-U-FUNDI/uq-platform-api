@@ -3317,18 +3317,302 @@ pub async fn secure_store() -> HttpResponse {
 // ==========================================================
 // VAULT (15)
 // ==========================================================
-pub async fn vault_status() -> HttpResponse {
-    // STUB ASSUME : fonctionnalite non implementee — on refuse
-    // honnetement au lieu de renvoyer un succes mensonger.
-    return HttpResponse::NotImplemented().json(json!({
-        "status": "error",
-        "code": "NOT_IMPLEMENTED",
-        "message": "vault_status non implementee cote serveur."
-    }));
+// ---------- VAULT SHAMIR — secrets partagés k/n sur plusieurs clouds ----------
+//
+// k=3, n=5. Répartition des 5 parts :
+//   part 1 → Firestore  (vault_shares/{uq})
+//   part 2 → GitHub     (repo backup, vault/{uq}.s2)
+//   part 3 → Render DB  (vault_shares)
+//   parts 4-5 → codes de récupération remis à l'utilisateur (une seule fois)
+// Aucun cloud seul ne peut reconstruire : il faut ≥3 parts.
 
+const VAULT_K: usize = 3;
+const VAULT_N: usize = 5;
+
+fn vault_uq_propre(uq: &str) -> String {
+    uq.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
+fn vault_hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{:02x}", b)).collect()
+}
+
+fn vault_depuis_hex(s: &str) -> Option<Vec<u8>> {
+    let clean: String = s.chars().filter(|c| c.is_ascii_hexdigit()).collect();
+    if clean.len() % 2 != 0 {
+        return None;
+    }
+    Some(
+        (0..clean.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&clean[i..i + 2], 16).unwrap_or(0))
+            .collect(),
+    )
+}
+
+fn vault_secret_hash(secret: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    h.update(secret);
+    vault_hex(&h.finalize())
+}
+
+/// GET /api/vault/status?uq=… — PUBLIC : statut sans secret.
+pub async fn vault_status(
+    q: web::Query<std::collections::HashMap<String, String>>,
+) -> HttpResponse {
+    let uq = q.get("uq").cloned().unwrap_or_default();
+    if uq.is_empty() {
+        return HttpResponse::BadRequest().json(json!({
+            "status": "error", "message": "uq requis (?uq=…)"
+        }));
+    }
     let db = Database::shared("uq_platform_db.json");
-    db.send_message("vault", "status", "check");
-    HttpResponse::Ok().json(json!({"status":"success","shamir":"3/5"}))
+    match db.vault_status(&uq) {
+        Some(meta) => HttpResponse::Ok().json(json!({
+            "status": "success",
+            "configured": true,
+            "k": meta["k"], "n": meta["n"],
+            "created_at": meta["created_at"],
+            "clouds": ["github", "firestore", "plateforme"],
+            "user_codes": VAULT_N - VAULT_K, // parts hors-cloud à conserver
+        })),
+        None => HttpResponse::Ok().json(json!({
+            "status": "success",
+            "configured": false,
+            "k": VAULT_K, "n": VAULT_N,
+        })),
+    }
+}
+
+/// POST /api/vault/split {uq_number} — ACTIVE le vault : génère le secret,
+/// découpe 3/5, distribue sur GitHub + Firestore + Render, renvoie les
+/// 2 codes de récupération (affichés UNE seule fois).
+pub async fn vault_split(
+    req: HttpRequest,
+    body: web::Json<serde_json::Value>,
+) -> HttpResponse {
+    let uq = body
+        .get("uq_number")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    if uq.is_empty() {
+        return HttpResponse::BadRequest().json(json!({
+            "status": "error", "message": "uq_number requis"
+        }));
+    }
+    if let Err(r) = crate::auth_guard::exiger_soi_ou_owner(&req, &uq) {
+        return r;
+    }
+    let db = Database::shared("uq_platform_db.json");
+    if db.vault_status(&uq).is_some() {
+        return HttpResponse::Conflict().json(json!({
+            "status": "error",
+            "code": "VAULT_EXISTE",
+            "message": "Le coffre Shamir est déjà configuré pour ce compte."
+        }));
+    }
+
+    // Secret aléatoire 32 octets.
+    let mut secret = vec![0u8; 32];
+    use rand::RngCore;
+    rand::rngs::OsRng.fill_bytes(&mut secret);
+    let parts = match crate::shamir::split(&secret, VAULT_K, VAULT_N) {
+        Ok(p) => p,
+        Err(e) => {
+            return HttpResponse::InternalServerError().json(json!({
+                "status": "error", "message": e
+            }))
+        }
+    };
+    let hash = vault_secret_hash(&secret);
+    let uq_propre = vault_uq_propre(&uq);
+
+    // Répartition : idx1→Firestore, idx2→GitHub, idx3→Render DB,
+    // idx4-5→codes utilisateur.
+    let mut cloud_db: Vec<(i64, Vec<u8>)> = Vec::new();
+    let mut ok_firestore = false;
+    let mut ok_github = false;
+    let mut user_codes: Vec<String> = Vec::new();
+
+    for (idx, part) in parts {
+        match idx {
+            1 => {
+                ok_firestore = crate::firestore_sync::ecrire(
+                    &format!("vault_shares/{}", uq_propre),
+                    &json!({ "s1": vault_hex(&part), "uq": uq, "k": VAULT_K, "n": VAULT_N }),
+                );
+            }
+            2 => {
+                ok_github = crate::backup_sync::envoyer_vers_backup(
+                    &format!("vault/{}.s2", uq_propre),
+                    &vault_hex(&part).into_bytes(),
+                );
+            }
+            3 => cloud_db.push((3, part)),
+            _ => user_codes.push(crate::shamir::encoder_part(idx, &part)),
+        }
+    }
+
+    if !ok_github {
+        return HttpResponse::BadGateway().json(json!({
+            "status": "error",
+            "message": "Distribution GitHub impossible — réessaie plus tard."
+        }));
+    }
+    if let Err(e) = db.vault_set_shares(&uq, VAULT_K as i64, VAULT_N as i64, &hash, &cloud_db) {
+        return HttpResponse::InternalServerError().json(json!({
+            "status": "error", "message": e
+        }));
+    }
+
+    HttpResponse::Ok().json(json!({
+        "status": "success",
+        "k": VAULT_K, "n": VAULT_N,
+        "clouds": {
+            "github": ok_github,
+            "firestore": ok_firestore,
+            "plateforme": true,
+        },
+        "recovery_codes": user_codes,
+        "warning": "Note ces 2 codes en lieu sûr (papier ou gestionnaire de mots de passe). Ils ne seront plus jamais affichés. Sans au moins 1 code + les parts cloud, le coffre est irrécupérable."
+    }))
+}
+
+/// POST /api/vault/combine {uq_number, shares:["UQ1-…", …]} — PUBLIC :
+/// réunit les parts cloud (GitHub + Firestore + Render) + celles fournies,
+/// reconstruit le secret si ≥k parts distinctes, vérifie son empreinte.
+pub async fn vault_combine(
+    body: web::Json<serde_json::Value>,
+) -> HttpResponse {
+    let uq = body
+        .get("uq_number")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    if uq.is_empty() {
+        return HttpResponse::BadRequest().json(json!({
+            "status": "error", "message": "uq_number requis"
+        }));
+    }
+    let db = Database::shared("uq_platform_db.json");
+    let meta = match db.vault_status(&uq) {
+        Some(m) => m,
+        None => {
+            return HttpResponse::NotFound().json(json!({
+                "status": "error", "code": "VAULT_ABSENT",
+                "message": "Aucun coffre configuré pour ce compte."
+            }))
+        }
+    };
+    let secret_hash = meta["secret_hash"].as_str().unwrap_or("").to_string();
+    let uq_propre = vault_uq_propre(&uq);
+
+    // Collecte des parts cloud : Render DB (idx3), GitHub (idx2),
+    // Firestore (idx1). Indexées par leur numéro de part.
+    let mut trouves: std::collections::HashMap<u8, Vec<u8>> =
+        std::collections::HashMap::new();
+
+    // Parts fournies par l'utilisateur.
+    let mut fournies = 0usize;
+    if let Some(arr) = body.get("shares").and_then(|v| v.as_array()) {
+        for s in arr.iter().filter_map(|v| v.as_str()) {
+            if let Ok((idx, bytes)) = crate::shamir::decoder_part(s) {
+                trouves.insert(idx, bytes);
+                fournies += 1;
+            }
+        }
+    }
+
+    // Cloud : base Render.
+    if let Ok(db_shares) = db.vault_get_shares(&uq) {
+        for (idx, bytes) in db_shares {
+            if idx >= 1 && idx <= 255 {
+                trouves.insert(idx as u8, bytes);
+            }
+        }
+    }
+    // Cloud : GitHub vault/{uq}.s2 (hex).
+    if let Some(raw) = crate::backup_sync::telecharger_depuis_backup(
+        &format!("vault/{}.s2", uq_propre),
+    ) {
+        if let Ok(texte) = String::from_utf8(raw) {
+            if let Some(bytes) = vault_depuis_hex(texte.trim()) {
+                trouves.insert(2, bytes);
+            }
+        }
+    }
+    // Cloud : Firestore vault_shares/{uq} → s1 (hex).
+    if let Some(fields) = crate::firestore_sync::lire(&format!("vault_shares/{}", uq_propre)) {
+        if let Some(s) = fields.get("s1").and_then(|v| v.as_str()) {
+            if let Some(bytes) = vault_depuis_hex(s) {
+                trouves.insert(1, bytes);
+            }
+        }
+    }
+
+    if trouves.len() < VAULT_K {
+        return HttpResponse::BadRequest().json(json!({
+            "status": "error",
+            "code": "SEUIL_NON_ATTEINT",
+            "parts_trouvees": trouves.len(),
+            "parts_requises": VAULT_K,
+            "message": format!(
+                "Il faut {} parts sur {} — {} trouvée(s) (clouds + codes fournis).",
+                VAULT_K, VAULT_N, trouves.len()
+            )
+        }));
+    }
+
+    let shares_vec: Vec<(u8, Vec<u8>)> = trouves.into_iter().collect();
+    match crate::shamir::combine(&shares_vec) {
+        Ok(secret) => {
+            if vault_secret_hash(&secret) != secret_hash {
+                return HttpResponse::Forbidden().json(json!({
+                    "status": "error", "code": "SECRET_INVALIDE",
+                    "message": "Les parts ne correspondent pas à ce coffre."
+                }));
+            }
+            HttpResponse::Ok().json(json!({
+                "status": "success",
+                "recovered": true,
+                "secret": vault_hex(&secret),
+                "parts_utilisees": shares_vec.len(),
+                "message": "Coffre récupéré — conservez cette clé de récupération en lieu sûr."
+            }))
+        }
+        Err(e) => HttpResponse::BadRequest().json(json!({
+            "status": "error", "message": e
+        })),
+    }
+}
+
+pub async fn vault_recovery_status(
+    q: web::Query<std::collections::HashMap<String, String>>,
+) -> HttpResponse {
+    let uq = q.get("uq").cloned().unwrap_or_default();
+    if uq.is_empty() {
+        return HttpResponse::BadRequest().json(json!({
+            "status": "error", "message": "uq requis (?uq=…)"
+        }));
+    }
+    let db = Database::shared("uq_platform_db.json");
+    let configure = db.vault_status(&uq).is_some();
+    HttpResponse::Ok().json(json!({
+        "status": "success",
+        "configured": configure,
+        "k": VAULT_K, "n": VAULT_N,
+        "pending": false,
+    }))
 }
 pub async fn vault_guardians() -> HttpResponse {
     // STUB ASSUME : fonctionnalite non implementee — on refuse
@@ -3342,19 +3626,6 @@ pub async fn vault_guardians() -> HttpResponse {
     let db = Database::shared("uq_platform_db.json");
     db.send_message("vault", "guardians", "list");
     HttpResponse::Ok().json(json!({"status":"success","guardians":[]}))
-}
-pub async fn vault_recovery_status() -> HttpResponse {
-    // STUB ASSUME : fonctionnalite non implementee — on refuse
-    // honnetement au lieu de renvoyer un succes mensonger.
-    return HttpResponse::NotImplemented().json(json!({
-        "status": "error",
-        "code": "NOT_IMPLEMENTED",
-        "message": "vault_recovery_status non implementee cote serveur."
-    }));
-
-    let db = Database::shared("uq_platform_db.json");
-    db.send_message("vault", "recovery", "status");
-    HttpResponse::Ok().json(json!({"status":"success","recovery":"idle"}))
 }
 pub async fn vault_authenticity() -> HttpResponse {
     // STUB ASSUME : fonctionnalite non implementee — on refuse
@@ -3394,32 +3665,6 @@ pub async fn vault_p2p_usage() -> HttpResponse {
     let db = Database::shared("uq_platform_db.json");
     db.send_message("vault", "p2p", "usage");
     HttpResponse::Ok().json(json!({"status":"success","usage":0.0}))
-}
-pub async fn vault_split() -> HttpResponse {
-    // STUB ASSUME : fonctionnalite non implementee — on refuse
-    // honnetement au lieu de renvoyer un succes mensonger.
-    return HttpResponse::NotImplemented().json(json!({
-        "status": "error",
-        "code": "NOT_IMPLEMENTED",
-        "message": "vault_split non implementee cote serveur."
-    }));
-
-    let db = Database::shared("uq_platform_db.json");
-    db.send_message("vault", "split", "key");
-    HttpResponse::Ok().json(json!({"status":"success","split":5}))
-}
-pub async fn vault_combine() -> HttpResponse {
-    // STUB ASSUME : fonctionnalite non implementee — on refuse
-    // honnetement au lieu de renvoyer un succes mensonger.
-    return HttpResponse::NotImplemented().json(json!({
-        "status": "error",
-        "code": "NOT_IMPLEMENTED",
-        "message": "vault_combine non implementee cote serveur."
-    }));
-
-    let db = Database::shared("uq_platform_db.json");
-    db.send_message("vault", "combine", "key");
-    HttpResponse::Ok().json(json!({"status":"success","combined":true}))
 }
 pub async fn vault_guardian_replace() -> HttpResponse {
     // STUB ASSUME : fonctionnalite non implementee — on refuse

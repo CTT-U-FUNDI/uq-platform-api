@@ -808,6 +808,24 @@ impl Database {
             updated_at TEXT NOT NULL DEFAULT (datetime('now'))
         );
 
+        -- Partages Shamir du coffre : uq → part indexée + charge utile.
+        -- Seules 2 parts sur 5 vivent ici (cloud Render) — les autres
+        -- sont chez l'utilisateur et dans GitHub/Firestore.
+        CREATE TABLE IF NOT EXISTS vault_shares (
+            uq TEXT NOT NULL,
+            idx INTEGER NOT NULL,
+            share BLOB NOT NULL,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            PRIMARY KEY (uq, idx)
+        );
+        CREATE TABLE IF NOT EXISTS vault_meta (
+            uq TEXT PRIMARY KEY,
+            secret_hash TEXT NOT NULL,
+            k INTEGER NOT NULL,
+            n INTEGER NOT NULL,
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+
         CREATE INDEX IF NOT EXISTS idx_drafts_user ON drafts(user_id);
             CREATE INDEX IF NOT EXISTS idx_accounts_id ON accounts (id);
             CREATE INDEX IF NOT EXISTS idx_transactions_sender ON transactions (sender);
@@ -2830,6 +2848,71 @@ impl Database {
             out[row.0] = serde_json::json!(row.1);
         }
         Ok(out)
+    }
+
+    // ====================
+    // 🔐 VAULT SHAMIR — parts + métadonnées par compte
+    // ====================
+
+    /// Remplace toutes les parts cloud d'un compte (setup ou rotation).
+    pub fn vault_set_shares(
+        &self,
+        uq: &str,
+        k: i64,
+        n: i64,
+        secret_hash: &str,
+        shares: &[(i64, Vec<u8>)],
+    ) -> Result<(), String> {
+        let conn = self.sqlite_pool.get().map_err(|e| e.to_string())?;
+        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+        tx.execute("DELETE FROM vault_shares WHERE uq = ?1", rusqlite::params![uq])
+            .map_err(|e| e.to_string())?;
+        for (idx, share) in shares {
+            tx.execute(
+                "INSERT INTO vault_shares (uq, idx, share) VALUES (?1, ?2, ?3)",
+                rusqlite::params![uq, idx, share],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        tx.execute(
+            "INSERT OR REPLACE INTO vault_meta (uq, secret_hash, k, n) VALUES (?1, ?2, ?3, ?4)",
+            rusqlite::params![uq, secret_hash, k, n],
+        )
+        .map_err(|e| e.to_string())?;
+        tx.commit().map_err(|e| e.to_string())
+    }
+
+    /// Lit les parts cloud stockées pour un compte.
+    pub fn vault_get_shares(&self, uq: &str) -> Result<Vec<(i64, Vec<u8>)>, String> {
+        let conn = self.sqlite_pool.get().map_err(|e| e.to_string())?;
+        let mut stmt = conn
+            .prepare("SELECT idx, share FROM vault_shares WHERE uq = ?1 ORDER BY idx")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(rusqlite::params![uq], |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, Vec<u8>>(1)?))
+            })
+            .map_err(|e| e.to_string())?;
+        rows.map(|r| r.map_err(|e| e.to_string())).collect()
+    }
+
+    /// Statut vault : configuré ? seuil ? date ?
+    pub fn vault_status(&self, uq: &str) -> Option<serde_json::Value> {
+        let conn = self.sqlite_pool.get().ok()?;
+        conn.query_row(
+            "SELECT secret_hash, k, n, created_at FROM vault_meta WHERE uq = ?1",
+            rusqlite::params![uq],
+            |row| {
+                Ok(serde_json::json!({
+                    "configured": true,
+                    "secret_hash": row.get::<_, String>(0)?,
+                    "k": row.get::<_, i64>(1)?,
+                    "n": row.get::<_, i64>(2)?,
+                    "created_at": row.get::<_, String>(3)?,
+                }))
+            },
+        )
+        .ok()
     }
 
     // ====================
