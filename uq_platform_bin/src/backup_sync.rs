@@ -143,6 +143,146 @@ fn github_get(repo: &str, token: &str, chemin: &str, brut: bool, out: &Path) -> 
     )
 }
 
+/// Appel JSON générique sur l'API GitHub (GET/POST/PATCH). Renvoie le
+/// JSON parsé ou None. Utilisé par la voie « git database » pour les
+/// fichiers > 1 Mio (limite de la Contents API).
+fn github_api(
+    repo: &str,
+    token: &str,
+    methode: &str,
+    chemin_api: &str,
+    corps: Option<&serde_json::Value>,
+) -> Option<serde_json::Value> {
+    let url = format!("{API}/repos/{repo}{chemin_api}");
+    let out = std::env::temp_dir().join(format!(
+        "uq_backup_api_{}_{}",
+        std::process::id(),
+        chemin_api.replace('/', "_")
+    ));
+    let mut args: Vec<String> = vec![
+        "-X".into(),
+        methode.into(),
+        "-H".into(),
+        format!("Authorization: Bearer {token}"),
+        "-H".into(),
+        "Accept: application/vnd.github+json".into(),
+        "-H".into(),
+        "User-Agent: uq-backup-sync".into(),
+        "-s".into(),
+        "-m".into(),
+        "30".into(),
+        "-o".into(),
+        out.display().to_string(),
+        "-w".into(),
+        "%{http_code}".into(),
+        url,
+    ];
+    if let Some(c) = corps {
+        let tmp = std::env::temp_dir().join(format!("uq_backup_body_{}.json", std::process::id()));
+        if std::fs::write(&tmp, c.to_string()).is_err() {
+            return None;
+        }
+        args.push("-H".into());
+        args.push("Content-Type: application/json".into());
+        args.push("-d".into());
+        args.push(format!("@{}", tmp.display()));
+    }
+    let argrefs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
+    let code = curl(&argrefs, &std::env::temp_dir().join("uq_backup_api_code.tmp"));
+    if code < 200 || code >= 300 {
+        return None;
+    }
+    let txt = std::fs::read_to_string(&out).ok()?;
+    serde_json::from_str(&txt).ok()
+}
+
+/// Écrit un (gros) fichier via l'API Git (blob → tree → commit → ref).
+/// Contourne la limite 1 Mio de la Contents API. Branche : UQ_BACKUP_BRANCH
+/// (défaut main). Retourne true si le commit a été poussé.
+fn github_put_gros(
+    repo: &str,
+    token: &str,
+    chemin: &str,
+    contenu: &[u8],
+    message: &str,
+) -> bool {
+    let branche = env("UQ_BACKUP_BRANCH").unwrap_or_else(|| "main".to_string());
+    // 1. blob
+    let b64 = base64::engine::general_purpose::STANDARD.encode(contenu);
+    let blob = match github_api(
+        repo,
+        token,
+        "POST",
+        "/git/blobs",
+        Some(&serde_json::json!({ "content": b64, "encoding": "base64" })),
+    ) {
+        Some(b) => b.get("sha").and_then(|s| s.as_str()).map(|s| s.to_string()),
+        None => None,
+    };
+    let Some(blob_sha) = blob else { return false };
+
+    // 2. tête de branche
+    let head_commit = github_api(
+        repo,
+        token,
+        "GET",
+        &format!("/git/ref/heads/{branche}"),
+        None,
+    )
+    .and_then(|v| v.get("object").and_then(|o| o.get("sha")).and_then(|s| s.as_str()).map(|s| s.to_string()));
+    let Some(head_commit) = head_commit else { return false };
+    let commit = github_api(repo, token, "GET", &format!("/git/commits/{head_commit}"), None);
+    let (tree_base, head_sha) = match commit {
+        Some(c) => (
+            c.get("tree").and_then(|t| t.get("sha")).and_then(|s| s.as_str()).map(|s| s.to_string()),
+            c.get("sha").and_then(|s| s.as_str()).map(|s| s.to_string()),
+        ),
+        None => (None, Some(head_commit)),
+    };
+    let (Some(tree_base), Some(parent)) = (tree_base, head_sha) else {
+        return false;
+    };
+
+    // 3. tree
+    let tree = github_api(
+        repo,
+        token,
+        "POST",
+        "/git/trees",
+        Some(&serde_json::json!({
+            "base_tree": tree_base,
+            "tree": [{ "path": chemin, "mode": "100644", "type": "blob", "sha": blob_sha }],
+        })),
+    )
+    .and_then(|v| v.get("sha").and_then(|s| s.as_str()).map(|s| s.to_string()));
+    let Some(tree_sha) = tree else { return false };
+
+    // 4. commit
+    let new_commit = github_api(
+        repo,
+        token,
+        "POST",
+        "/git/commits",
+        Some(&serde_json::json!({
+            "message": message,
+            "tree": tree_sha,
+            "parents": [parent],
+        })),
+    )
+    .and_then(|v| v.get("sha").and_then(|s| s.as_str()).map(|s| s.to_string()));
+    let Some(new_commit) = new_commit else { return false };
+
+    // 5. ref
+    github_api(
+        repo,
+        token,
+        "PATCH",
+        &format!("/git/refs/heads/{branche}"),
+        Some(&serde_json::json!({ "sha": new_commit, "force": false })),
+    )
+    .is_some()
+}
+
 /// Écrit un fichier dans le repo. `sha` = sha du fichier existant (None = création).
 fn github_put(
     repo: &str,
@@ -182,6 +322,111 @@ fn github_put(
         &tmp,
     );
     code == 200 || code == 201
+}
+
+// ---------- DB système (pseudo, annonces, interactions, wallets) ----------
+//
+// Toutes les écritures hors data/users/ vivaient sur le disque éphémère :
+// uq_index.db (pseudo, photo, profil) et uq_platform_db.db (zando_items,
+// item_interactions, wallets, notifications) étaient EFFACÉES à chaque
+// deploy → pseudo et compteurs « ne tenaient pas ». Elles sont sauvegardées
+// chiffrées dans le dossier `system/` du même repo et restaurées à la
+// racine du service au boot.
+
+/// Fichiers .db à la racine du service, sauvegardés dans `system/`.
+const SYSTEM_DB: &[&str] = &["uq_index.db", "uq_platform_db.db"];
+
+/// Restaure les DB système absentes en local (racine du service).
+fn restaurer_systeme(repo: &str, token: &str) -> usize {
+    let tmp = std::env::temp_dir().join("uq_backup_sys_list.json");
+    if github_get(repo, token, "system", false, &tmp) != 200 {
+        return 0;
+    }
+    let Some(liste) = std::fs::read(&tmp)
+        .ok()
+        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+    else {
+        return 0;
+    };
+    let Some(items) = liste.as_array() else {
+        return 0;
+    };
+    let mut restaures = 0usize;
+    for item in items {
+        let nom = item
+            .get("name")
+            .and_then(|n| n.as_str())
+            .unwrap_or("")
+            .to_string();
+        if !nom.ends_with(".db.enc") {
+            continue;
+        }
+        let db_nom = nom.trim_end_matches(".enc").to_string();
+        // Restauration à la RACINE (là où l'app ouvre ces fichiers).
+        let local = PathBuf::from(&db_nom);
+        if local.exists() {
+            continue; // jamais écraser une DB locale (dev)
+        }
+        let chemin_repo = format!("system/{}", nom);
+        let tmp_db = std::env::temp_dir().join(format!("uq_backup_sys_{}", db_nom));
+        if github_get(repo, token, &chemin_repo, true, &tmp_db) != 200 {
+            continue;
+        }
+        let Ok(chiffre) = std::fs::read(&tmp_db) else {
+            continue;
+        };
+        let Ok(clair) = dechiffrer(&chiffre) else {
+            eprintln!("[BACKUP-SYNC] system/{} : déchiffrement échoué", db_nom);
+            continue;
+        };
+        if std::fs::write(&local, &clair).is_ok() {
+            restaures += 1;
+            eprintln!("[BACKUP-SYNC] restauré system/{}", db_nom);
+        }
+        let _ = std::fs::remove_file(&tmp_db);
+    }
+    restaures
+}
+
+/// Sauvegarde les DB système vers `system/<nom>.enc`.
+fn sauvegarder_systeme(repo: &str, token: &str, tmp_sha: &Path) -> usize {
+    let mut pousses = 0usize;
+    for nom in SYSTEM_DB {
+        let path = PathBuf::from(nom);
+        if !path.exists() {
+            continue;
+        }
+        let Ok(data) = std::fs::read(&path) else {
+            continue;
+        };
+        let Ok(chiffre) = chiffrer(&data) else {
+            continue;
+        };
+        let chemin_repo = format!("system/{}.enc", nom);
+        let message = format!(
+            "backup system {}",
+            chrono::Utc::now().format("%Y-%m-%d %H:%M:%S")
+        );
+        /* > ~900 Kio : la Contents API refuse — on passe par l'API Git
+         * (blob/tree/commit) qui accepte les gros fichiers. */
+        let ok = if chiffre.len() > TAILLE_MAX {
+            github_put_gros(repo, token, &chemin_repo, &chiffre, &message)
+        } else {
+            let sha = if github_get(repo, token, &chemin_repo, false, tmp_sha) == 200 {
+                std::fs::read(tmp_sha)
+                    .ok()
+                    .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+                    .and_then(|v| v.get("sha").and_then(|s| s.as_str()).map(|s| s.to_string()))
+            } else {
+                None
+            };
+            github_put(repo, token, &chemin_repo, &chiffre, &message, sha.as_deref())
+        };
+        if ok {
+            pousses += 1;
+        }
+    }
+    pousses
 }
 
 // ---------- Restauration au boot ----------
@@ -252,6 +497,11 @@ pub fn restaurer() -> usize {
     if restaures > 0 {
         eprintln!("[BACKUP-SYNC] {} DB utilisateur(s) restaurée(s)", restaures);
     }
+    // DB système (uq_index, plateforme) — restauration à la racine.
+    let sys = restaurer_systeme(&repo, &token);
+    if sys > 0 {
+        eprintln!("[BACKUP-SYNC] {} DB système restaurée(s)", sys);
+    }
     restaures
 }
 
@@ -317,7 +567,7 @@ fn sauvegarder() -> usize {
             pousses += 1;
         }
     }
-    pousses
+    pousses + sauvegarder_systeme(&repo, &token, &tmp)
 }
 
 /// Démarre la boucle : restauration immédiate puis sauvegarde périodique.
