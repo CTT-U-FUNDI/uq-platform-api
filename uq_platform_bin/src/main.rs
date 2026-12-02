@@ -119,6 +119,7 @@ mod user_models;
 mod username_utils;
 mod vitrines;
 mod wallet_deposit;
+mod wallets;
 mod wallets_handlers;
 mod wallets_store;
 mod webauthn_manager;

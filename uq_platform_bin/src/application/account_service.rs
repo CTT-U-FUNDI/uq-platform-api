@@ -419,26 +419,24 @@ pub fn create_account(input: CreateAccountInput, is_owner: bool) -> Result<Accou
         .ok();
     }
 
-    // 7.65 multi_wallets : creer les 6 devises par defaut
+    // 7.65 multi_wallets : soldes multi-devises dans la DB PARTAGÉE
+    // (uq_platform_db.db) — c'est là que les transferts/lectures soldes
+    // s'exécutent. La DB du compte ne contient pas cette table.
     {
-        let wallets_defaut = vec![
-            ("BORB", 0.0),
-            ("CDF", 0.0),
-            ("USD", 0.0),
-            ("EUR", 0.0),
-            ("BTC", 0.0),
-            ("XAU", 0.0),
-        ];
-
-        for (currency, balance) in wallets_defaut.iter() {
-            conn.execute(
-                "INSERT OR IGNORE INTO multi_wallets (uq_number, currency, balance, updated_at)
-                 VALUES (?1, ?2, ?3, ?4)",
-                params![&generated_number, currency, balance, now],
-            )
-            .ok();
+        if let Ok(shared) = crate::database::Database::shared("uq_platform_db.json").conn() {
+            for currency in crate::wallets::DEVISES_DEFAUT.iter() {
+                let _ = shared.execute(
+                    "INSERT OR IGNORE INTO multi_wallets (uq_number, currency, balance, updated_at)
+                     VALUES (?1, ?2, 0.0, ?3)",
+                    params![&generated_number, currency, now],
+                );
+            }
+            eprintln!(
+                "💰 {} wallets crees pour {}",
+                crate::wallets::DEVISES_DEFAUT.len(),
+                generated_number
+            );
         }
-        eprintln!("💰 6 wallets crees pour {}", generated_number);
     }
 
     // 7.7 my_profile

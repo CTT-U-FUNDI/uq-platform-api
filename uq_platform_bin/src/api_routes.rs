@@ -508,6 +508,14 @@ pub fn configure_routes(cfg: &mut web::ServiceConfig) {
         )
         .route("/api/account/wallets/{uq}", web::get().to(get_user_wallets))
         .route(
+            "/api/wallets/multi/{uq}",
+            web::get().to(crate::wallets::soldes),
+        )
+        .route(
+            "/api/wallets/convert",
+            web::post().to(crate::wallets::convertir),
+        )
+        .route(
             "/api/account/wallets/allocate",
             web::post().to(allocate_wallets),
         )

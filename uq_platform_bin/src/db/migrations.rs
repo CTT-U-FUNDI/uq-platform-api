@@ -54,6 +54,19 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "local_history_tables",
         sql: "", // Exécuté via local_history::init_tables
     },
+    Migration {
+        version: 6,
+        name: "rate_cache",
+        sql: r#"
+            CREATE TABLE IF NOT EXISTS rate_cache (
+                currency TEXT PRIMARY KEY,
+                taux_borb REAL NOT NULL,
+                taux_usd REAL,
+                source TEXT,
+                observed_at INTEGER NOT NULL
+            );
+        "#,
+    },
 ];
 
 // ====================
