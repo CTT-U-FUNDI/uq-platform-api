@@ -8784,8 +8784,13 @@ pub async fn convert_wallets(
             "message": "Identifiant de compte invalide"
         }));
     }
-    if let Err(response) = crate::auth_guard::exiger_soi_ou_owner(&req, uq) {
-        return response;
+    // Auth double : JWT (app UQZ) OU PIN compte seul (wallet BORB, qui
+    // n'a pas de session plateforme). Sans JWT, le PIN vérifié plus bas
+    // contre la base du compte fait foi — il est déjà obligatoire.
+    if req.headers().get("Authorization").is_some() {
+        if let Err(response) = crate::auth_guard::exiger_soi_ou_owner(&req, uq) {
+            return response;
+        }
     }
 
     let from_borb = from == "BORB" || from == "BORB";
