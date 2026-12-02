@@ -19,9 +19,22 @@ CREATE TABLE IF NOT EXISTS chat_contacts (
     muted INTEGER NOT NULL DEFAULT 0,
     locked INTEGER NOT NULL DEFAULT 0,
     zando_item_id TEXT,
-    zando_item_title TEXT
+    zando_item_title TEXT,
+    categorie TEXT NOT NULL DEFAULT 'prive'
 );
 ";
+
+/// Categories de discussion proposees a l'utilisateur. 'prive' est le
+/// compartiment par defaut : les discussions privees ne se melangent jamais
+/// avec les categories (eglise, famille, business...).
+pub const CATEGORIES: &[&str] = &[
+    "prive", "famille", "eglise", "amis", "collegues", "business", "ecole",
+    "association", "voisinage", "autre",
+];
+
+fn categorie_valide(c: &str) -> bool {
+    CATEGORIES.contains(&c)
+}
 
 /// Mode ephemere ajoute apres coup : une base deja creee ne recoit pas la
 /// colonne via `CREATE TABLE IF NOT EXISTS`, donc migration separee et toleree.
@@ -65,6 +78,12 @@ fn ouvrir(uq: &str) -> Result<Connection, String> {
         "ephemere",
         "INTEGER NOT NULL DEFAULT 0",
     );
+    crate::database::Database::ajouter_colonne_si_absente(
+        &conn,
+        "chat_contacts",
+        "categorie",
+        "TEXT NOT NULL DEFAULT 'prive'",
+    );
     Ok(conn)
 }
 
@@ -78,6 +97,7 @@ fn ligne_vers_json(row: &rusqlite::Row) -> rusqlite::Result<Value> {
     let zando_item_id: Option<String> = row.get(6)?;
     let zando_item_title: Option<String> = row.get(7)?;
     let ephemere: i64 = row.get(8)?;
+    let categorie: String = row.get(9)?;
     Ok(json!({
         "peer_id": peer_id,
         "added_at": added_at,
@@ -88,11 +108,12 @@ fn ligne_vers_json(row: &rusqlite::Row) -> rusqlite::Result<Value> {
         "zando_item_id": zando_item_id,
         "zando_item_title": zando_item_title,
         "ephemere": ephemere != 0,
+        "categorie": categorie,
     }))
 }
 
 const COLONNES: &str =
-    "peer_id, added_at, deleted, blocked, muted, locked, zando_item_id, zando_item_title, ephemere";
+    "peer_id, added_at, deleted, blocked, muted, locked, zando_item_id, zando_item_title, ephemere, categorie";
 
 /// Ajoute l'interlocuteur s'il n'existe pas encore, sans jamais toucher au
 /// marqueur de suppression. Un element Zando fourni met a jour le lien de la
@@ -184,6 +205,7 @@ pub fn regler(
     muted: Option<bool>,
     locked: Option<bool>,
     ephemere: Option<bool>,
+    categorie: Option<&str>,
 ) -> Result<Value, String> {
     let conn = ouvrir(uq)?;
     let peer_id = peer.trim().to_uppercase();
@@ -193,12 +215,16 @@ pub fn regler(
         params![peer_id, chrono::Utc::now().timestamp()],
     )
     .map_err(|e| e.to_string())?;
+    let categorie = categorie
+        .map(|c| c.trim().to_lowercase())
+        .filter(|c| categorie_valide(c));
     conn.execute(
         "UPDATE chat_contacts SET
             blocked = COALESCE(?2, blocked),
             muted = COALESCE(?3, muted),
             locked = COALESCE(?4, locked),
-            ephemere = COALESCE(?5, ephemere)
+            ephemere = COALESCE(?5, ephemere),
+            categorie = COALESCE(?6, categorie)
          WHERE peer_id = ?1",
         params![
             peer_id,
@@ -206,6 +232,7 @@ pub fn regler(
             muted.map(|value| value as i64),
             locked.map(|value| value as i64),
             ephemere.map(|value| value as i64),
+            categorie,
         ],
     )
     .map_err(|e| e.to_string())?;
@@ -324,14 +351,29 @@ pub async fn chat_settings_update(req: HttpRequest, body: web::Json<Value>) -> H
     let muted = flag("muted");
     let locked = flag("locked");
     let ephemere = flag("ephemere");
-    if blocked.is_none() && muted.is_none() && locked.is_none() && ephemere.is_none() {
+    let categorie = body.get("categorie").and_then(|value| value.as_str());
+    if blocked.is_none()
+        && muted.is_none()
+        && locked.is_none()
+        && ephemere.is_none()
+        && categorie.is_none()
+    {
         return HttpResponse::BadRequest().json(json!({
             "status": "error",
             "message": "aucun reglage fourni",
         }));
     }
+    if let Some(c) = categorie {
+        if !categorie_valide(&c.trim().to_lowercase()) {
+            return HttpResponse::BadRequest().json(json!({
+                "status": "error",
+                "message": "categorie invalide",
+                "categories": CATEGORIES,
+            }));
+        }
+    }
 
-    match regler(&uq, &peer, blocked, muted, locked, ephemere) {
+    match regler(&uq, &peer, blocked, muted, locked, ephemere, categorie) {
         Ok(contact) => HttpResponse::Ok().json(json!({
             "status": "success",
             "contact": contact,
