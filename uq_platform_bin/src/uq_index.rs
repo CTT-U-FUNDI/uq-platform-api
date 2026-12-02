@@ -2255,7 +2255,8 @@ impl UqIndex {
             };
 
             results.push(json!({
-                "pseudo": r.pseudo,
+                "uq_number": r.uq_number,
+                "pseudo": r.pseudo.clone(),
                 "nom": nom,
                 "prenom": prenom,
                 "display": if display_name.is_empty() { r.pseudo.clone() } else { format!("{} ({})", r.pseudo, display_name) },

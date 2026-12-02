@@ -5,6 +5,7 @@ mod borb_distribution;
 mod chat_contacts;
 mod chat_reports;
 mod chat_reseau;
+mod chat_v2;
 mod command_registry;
 mod db;
 mod demandes_handlers;

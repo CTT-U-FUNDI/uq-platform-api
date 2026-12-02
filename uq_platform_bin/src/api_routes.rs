@@ -1787,6 +1787,25 @@ pub fn configure_routes(cfg: &mut web::ServiceConfig) {
         // ===== CHAT =====
         .route("/api/chat/inbox/{user_id}", web::get().to(chat_inbox))
         .route("/api/chat/messages/{id}", web::get().to(chat_messages))
+        // ===== CHAT V2 : contacts, annuaire, envoi texte/photo/vocal =====
+        .route(
+            "/api/chat/v2/contacts/{uq}",
+            web::get().to(crate::chat_v2::contacts),
+        )
+        .route(
+            "/api/chat/v2/directory",
+            web::get().to(crate::chat_v2::directory),
+        )
+        .route("/api/chat/v2/send", web::post().to(crate::chat_v2::send))
+        .route(
+            "/api/chat/v2/thread/{peer}",
+            web::get().to(crate::chat_v2::thread),
+        )
+        .route("/api/chat/v2/lire", web::post().to(crate::chat_v2::read))
+        .route(
+            "/api/chat/v2/categorie",
+            web::post().to(crate::chat_v2::categorie),
+        )
         .route(
             "/api/chat/contacts/{user_id}",
             web::get().to(crate::chat_contacts::chat_contacts_list),

@@ -104,6 +104,9 @@ pub struct Message {
     /// Photo jointe (data URL) stockee localement, jamais sur un cloud.
     #[serde(default)]
     pub image: Option<String>,
+    /// Message vocal (data URL audio webm/opus) — memepregle que image.
+    #[serde(default)]
+    pub audio: Option<String>,
     pub delivered: bool,
     pub timestamp: i64,
     /// Fin de vie du message. `None` = persistant : c est le defaut depuis que
@@ -738,6 +741,7 @@ impl Database {
             recipient TEXT NOT NULL,
             content TEXT NOT NULL DEFAULT '',
             image TEXT,
+            audio TEXT,
             delivered INTEGER NOT NULL DEFAULT 0,
             timestamp INTEGER NOT NULL,
             expires_at INTEGER
@@ -833,6 +837,9 @@ impl Database {
             CREATE INDEX IF NOT EXISTS idx_offers_created_at ON offers (created_at);
         ",
         )?;
+        // Migration : colonne audio pour les messages vocaux — les bases
+        // deja creees ne la recoivent pas via CREATE TABLE IF NOT EXISTS.
+        let _ = conn.execute("ALTER TABLE chat_messages ADD COLUMN audio TEXT", []);
         Ok(())
     }
 
@@ -939,14 +946,15 @@ impl Database {
             for m in data.messages.iter() {
                 let _ = tx.execute(
                     "INSERT OR IGNORE INTO chat_messages
-                     (id, sender, recipient, content, image, delivered, timestamp, expires_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                     (id, sender, recipient, content, image, audio, delivered, timestamp, expires_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
                     rusqlite::params![
                         m.id,
                         m.sender,
                         m.recipient,
                         m.content,
                         m.image,
+                        m.audio,
                         if m.delivered { 1i64 } else { 0i64 },
                         m.timestamp,
                         m.expires_at
@@ -1142,6 +1150,21 @@ impl Database {
         image: Option<&str>,
         ephemere: bool,
     ) -> String {
+        self.send_message_complet(sender, recipient, content, image, None, ephemere)
+    }
+
+    /// Envoi complet : texte + photo + message vocal (data URL audio).
+    /// Les medias restent dans la base locale — jamais sur un cloud.
+    #[allow(clippy::too_many_arguments)]
+    pub fn send_message_complet(
+        &self,
+        sender: &str,
+        recipient: &str,
+        content: &str,
+        image: Option<&str>,
+        audio: Option<&str>,
+        ephemere: bool,
+    ) -> String {
         self.purger_messages_expires();
         let id = format!(
             "msg_{}",
@@ -1154,6 +1177,7 @@ impl Database {
             recipient: recipient.to_string(),
             content: content.to_string(),
             image: image.map(|value| value.to_string()),
+            audio: audio.map(|value| value.to_string()),
             delivered: false,
             timestamp: maintenant,
             expires_at: ephemere.then_some(maintenant + MESSAGE_TTL_SECS),
@@ -1169,14 +1193,15 @@ impl Database {
         if let Ok(conn) = self.sqlite_pool.get() {
             let _ = conn.execute(
                 "INSERT OR REPLACE INTO chat_messages
-                 (id, sender, recipient, content, image, delivered, timestamp, expires_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                 (id, sender, recipient, content, image, audio, delivered, timestamp, expires_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
                 rusqlite::params![
                     message.id,
                     message.sender,
                     message.recipient,
                     message.content,
                     message.image,
+                    message.audio,
                     message.delivered as i64,
                     message.timestamp,
                     message.expires_at
@@ -1195,7 +1220,7 @@ impl Database {
         };
         let sortie = conn
             .prepare(
-                "SELECT id, sender, recipient, content, image, delivered, timestamp, expires_at
+                "SELECT id, sender, recipient, content, image, audio, delivered, timestamp, expires_at
              FROM chat_messages WHERE expires_at IS NULL OR expires_at > ?1
              ORDER BY timestamp",
             )
@@ -1207,9 +1232,10 @@ impl Database {
                         recipient: row.get(2)?,
                         content: row.get(3)?,
                         image: row.get(4)?,
-                        delivered: row.get::<_, i64>(5)? != 0,
-                        timestamp: row.get(6)?,
-                        expires_at: row.get(7)?,
+                        audio: row.get(5)?,
+                        delivered: row.get::<_, i64>(6)? != 0,
+                        timestamp: row.get(7)?,
+                        expires_at: row.get(8)?,
                     })
                 })?
                 .collect::<Result<Vec<_>, _>>()
@@ -1362,8 +1388,11 @@ impl Database {
             .into_iter()
             .map(|(peer, msg)| {
                 // Une photo seule n'a pas de texte : l'apercu reste lisible.
+                // Idem pour un vocal seul.
                 let apercu = if msg.content.trim().is_empty() && msg.image.is_some() {
                     "Photo".to_string()
+                } else if msg.content.trim().is_empty() && msg.audio.is_some() {
+                    "Message vocal".to_string()
                 } else {
                     msg.content.clone()
                 };
