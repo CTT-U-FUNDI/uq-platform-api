@@ -30,10 +30,48 @@ use std::time::Duration;
 
 use base64::Engine;
 use ring::aead;
+use sha2::Digest as _;
 
 const API: &str = "https://api.github.com";
 /// Taille max d'un fichier via Contents API (1 MiB par requête).
 const TAILLE_MAX: usize = 900_000;
+
+// ---------- Manifeste anti-redundance ----------
+// Chaque PUT cree un commit Git : sans filtre, chaque cycle de backup
+// ajoutait un commit complet meme quand rien n'avait change → le repo
+// grossissait indefiniment (1,1 Go d'historique pour 2,4 Mo de donnees).
+// On memorise le SHA-256 du ciphertext deja pousse par chemin distant
+// et on ne renvoie que les fichiers reellement modifies.
+
+fn manifeste_path() -> PathBuf {
+    PathBuf::from("data/backup_hashes.json")
+}
+
+fn charger_manifeste() -> serde_json::Map<String, serde_json::Value> {
+    std::fs::read_to_string(manifeste_path())
+        .ok()
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        .and_then(|v| v.as_object().cloned())
+        .unwrap_or_default()
+}
+
+fn sauver_manifeste(m: &serde_json::Map<String, serde_json::Value>) {
+    if let Some(dir) = manifeste_path().parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    if let Ok(s) = serde_json::to_string(m) {
+        let _ = std::fs::write(manifeste_path(), s);
+    }
+}
+
+fn hash256(data: &[u8]) -> String {
+    hex::encode(sha2::Sha256::digest(data))
+}
+
+/// True si ce ciphertext exact a deja ete pousse sous ce chemin.
+fn deja_pousse(m: &serde_json::Map<String, serde_json::Value>, chemin: &str, hash: &str) -> bool {
+    m.get(chemin).and_then(|v| v.as_str()) == Some(hash)
+}
 
 // ---------- Configuration ----------
 
@@ -389,7 +427,12 @@ fn restaurer_systeme(repo: &str, token: &str) -> usize {
 }
 
 /// Sauvegarde les DB système vers `system/<nom>.enc`.
-fn sauvegarder_systeme(repo: &str, token: &str, tmp_sha: &Path) -> usize {
+fn sauvegarder_systeme(
+    repo: &str,
+    token: &str,
+    tmp_sha: &Path,
+    manifeste: &mut serde_json::Map<String, serde_json::Value>,
+) -> usize {
     let mut pousses = 0usize;
     for nom in SYSTEM_DB {
         let path = PathBuf::from(nom);
@@ -403,6 +446,10 @@ fn sauvegarder_systeme(repo: &str, token: &str, tmp_sha: &Path) -> usize {
             continue;
         };
         let chemin_repo = format!("system/{}.enc", nom);
+        let hash = hash256(&chiffre);
+        if deja_pousse(manifeste, &chemin_repo, &hash) {
+            continue;
+        }
         let message = format!(
             "backup system {}",
             chrono::Utc::now().format("%Y-%m-%d %H:%M:%S")
@@ -423,6 +470,7 @@ fn sauvegarder_systeme(repo: &str, token: &str, tmp_sha: &Path) -> usize {
             github_put(repo, token, &chemin_repo, &chiffre, &message, sha.as_deref())
         };
         if ok {
+            manifeste.insert(chemin_repo, serde_json::json!(hash));
             pousses += 1;
         }
     }
@@ -526,7 +574,9 @@ fn sauvegarder() -> usize {
         return 0;
     };
     let tmp = std::env::temp_dir().join("uq_backup_sha.json");
+    let mut manifeste = charger_manifeste();
     let mut pousses = 0usize;
+    let mut inchanges = 0usize;
 
     for entry in entries.flatten() {
         let path = entry.path();
@@ -547,6 +597,11 @@ fn sauvegarder() -> usize {
             continue;
         };
         let chemin_repo = format!("users/{}.enc", nom);
+        let hash = hash256(&chiffre);
+        if deja_pousse(&manifeste, &chemin_repo, &hash) {
+            inchanges += 1;
+            continue;
+        }
         // SHA du fichier existant (requis par l'API pour écraser).
         let sha = if github_get(&repo, &token, &chemin_repo, false, &tmp) == 200 {
             std::fs::read(&tmp)
@@ -564,10 +619,16 @@ fn sauvegarder() -> usize {
             &format!("backup {}", chrono::Utc::now().format("%Y-%m-%d %H:%M:%S")),
             sha.as_deref(),
         ) {
+            manifeste.insert(chemin_repo, serde_json::json!(hash));
             pousses += 1;
         }
     }
-    pousses + sauvegarder_systeme(&repo, &token, &tmp)
+    let sys = sauvegarder_systeme(&repo, &token, &tmp, &mut manifeste);
+    sauver_manifeste(&manifeste);
+    if inchanges > 0 {
+        eprintln!("[BACKUP-SYNC] {} fichier(s) inchangé(s), ignorés", inchanges);
+    }
+    pousses + sys
 }
 
 /// Upload brut (non chiffré) d'un petit fichier vers le repo backup —
