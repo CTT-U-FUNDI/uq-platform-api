@@ -647,19 +647,14 @@ pub async fn index() -> HttpResponse {
     HttpResponse::Ok().json(json!({"service":"uq_platform","status":"running"}))
 }
 pub async fn health(db: web::Data<std::sync::Arc<crate::database::Database>>) -> HttpResponse {
-    // schema_version reel : cree la table si absente, lit la valeur.
+    // schema_version reel : lecture seule. Ce endpoint est pingue par le
+    // health check Render toutes les quelques secondes — il ne doit JAMAIS
+    // ecrire (CREATE/INSERT) ni bloquer : un timeout de 5 s suffit a faire
+    // redemarrer l'instance et a faire perdre les comptes recemment crees.
     let schema_version: i64 = {
         let Ok(conn) = db.connexion() else {
             return HttpResponse::ServiceUnavailable().json(json!({"status":"unavailable"}));
         };
-        let _ = conn.execute(
-            "CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)",
-            [],
-        );
-        let _ = conn.execute(
-            "INSERT INTO schema_version(version) SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM schema_version)",
-            [],
-        );
         conn.query_row(
             "SELECT version FROM schema_version ORDER BY version DESC LIMIT 1",
             [],
@@ -1041,6 +1036,10 @@ pub async fn account_create(
 
     match crate::application::account_service::create_account(input, false) {
         Ok(account) => {
+            // Le compte existe desormais sur disque : on le sauvegarde
+            // immediatement pour qu'un redemarrage Render (health check)
+            // ne l'efface pas via la restauration backup.
+            crate::backup_sync::sauvegarde_immediate();
             // Code promo bonus (facultatif) : RÉSERVÉ à l'inscription,
             // le $1 n'est crédité qu'à la validation KYC — un compte
             // jetable ne peut pas drainer les codes.

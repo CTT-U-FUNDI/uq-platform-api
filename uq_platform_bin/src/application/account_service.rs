@@ -643,6 +643,13 @@ pub fn create_account(input: CreateAccountInput, is_owner: bool) -> Result<Accou
 /// Provisionne le compte BORB d'un nouveau compte UQ sur le nœud.
 /// POST {BORB_NODE_URL}/compte/provisionner avec le token admin.
 /// Silencieux en cas d'échec : la création UQ ne dépend pas du nœud.
+///
+/// IMPORTANT : reqwest::blocking avec timeout strict. L'ancienne version
+/// utilisait TcpStream::connect sans timeout de connexion : sur un port
+/// filtré (ex. :8787 mort) connect() bloque ~2 min sur Linux → le worker
+/// async ne sert plus /api/health → Render redémarre → le compte créé
+/// est effacé par la restauration backup. Ne jamais refaire un appel
+/// réseau sans timeout ici.
 fn provisionner_wallet_borb(uq_number: &str) {
     let base =
         std::env::var("BORB_NODE_URL").unwrap_or_else(|_| "http://127.0.0.1:8787".to_string());
@@ -655,48 +662,34 @@ fn provisionner_wallet_borb(uq_number: &str) {
         return;
     }
 
-    let body = format!("{{\"uq\":\"{}\"}}", uq_number);
-    // base = http://hote:port — on parse sans dépendance externe
-    let autorite = base
-        .trim_start_matches("http://")
-        .trim_start_matches("https://")
-        .trim_end_matches('/');
-    let (hote, port) = match autorite.rsplit_once(':') {
-        Some((h, p)) => (h.to_string(), p.parse::<u16>().unwrap_or(8787)),
-        None => (autorite.to_string(), 8787),
-    };
-    if hote.contains('/') {
-        return; // URL avec chemin non supportée
-    }
-    let requete = format!(
-        "POST /compte/provisionner HTTP/1.1\r\nHost: {}:{}\r\nContent-Type: application/json\r\nX-Admin-Token: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-        hote, port, token, body.len(), body
-    );
-
-    match std::net::TcpStream::connect((hote.as_str(), port)) {
-        Ok(mut s) => {
-            use std::io::{Read, Write};
-            let _ = s.set_read_timeout(Some(std::time::Duration::from_secs(3)));
-            let _ = s.set_write_timeout(Some(std::time::Duration::from_secs(3)));
-            if s.write_all(requete.as_bytes()).is_ok() {
-                let mut buf = [0u8; 512];
-                if let Ok(n) = s.read(&mut buf) {
-                    let reponse = String::from_utf8_lossy(&buf[..n]);
-                    if reponse.contains("compte_provisionne") {
-                        eprintln!("💰 Wallet BORB provisionné pour {}", uq_number);
-                    } else {
-                        eprintln!(
-                            "⚠️  Provisionnement BORB refusé pour {} : {}",
-                            uq_number,
-                            reponse.lines().last().unwrap_or("")
-                        );
-                    }
-                }
-            }
+    let url = format!("{}/compte/provisionner", base.trim_end_matches('/'));
+    let client = match reqwest::blocking::Client::builder()
+        .timeout(std::time::Duration::from_secs(4))
+        .build()
+    {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("⚠️  Client HTTP BORB impossible : {}", e);
+            return;
         }
+    };
+    let rep = client
+        .post(&url)
+        .header("X-Admin-Token", token)
+        .json(&serde_json::json!({ "uq": uq_number }))
+        .send();
+    match rep {
+        Ok(r) if r.status().is_success() => {
+            eprintln!("💰 Wallet BORB provisionné pour {}", uq_number)
+        }
+        Ok(r) => eprintln!(
+            "⚠️  Provisionnement BORB refusé pour {} : HTTP {}",
+            uq_number,
+            r.status()
+        ),
         Err(e) => eprintln!(
-            "⚠️  Nœud BORB injoignable ({}:{}) — {} non provisionné : {}",
-            hote, port, uq_number, e
+            "⚠️  Nœud BORB injoignable — {} non provisionné : {}",
+            uq_number, e
         ),
     }
 }

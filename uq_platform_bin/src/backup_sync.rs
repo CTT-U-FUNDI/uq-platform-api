@@ -626,6 +626,22 @@ pub fn telecharger_depuis_backup(chemin: &str) -> Option<Vec<u8>> {
     std::fs::read(&out).ok()
 }
 
+/// Sauvegarde immediate en arriere-plan (fire-and-forget).
+/// Appelee apres chaque creation de compte : si l'instance est ensuite
+/// restartée par le health check Render, la restauration ne doit pas
+/// effacer un compte qui venait d'etre cree.
+pub fn sauvegarde_immediate() {
+    if !actif() {
+        return;
+    }
+    let _ = tokio::task::spawn_blocking(|| {
+        let n = sauvegarder();
+        if n > 0 {
+            eprintln!("[BACKUP-SYNC] sauvegarde immediate : {} DB", n);
+        }
+    });
+}
+
 /// Démarre la boucle : restauration immédiate puis sauvegarde périodique.
 /// À appeler tôt dans main(), AVANT tout accès à data/users/.
 pub fn demarrer() {
