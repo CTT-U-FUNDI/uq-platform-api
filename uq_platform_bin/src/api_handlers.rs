@@ -8582,40 +8582,15 @@ pub(crate) fn verifier_pin_compte(
             })))
         }
     };
-    if let Err(e) = crate::pin_manager::init_pin_table(&pin_conn) {
-        return Err(HttpResponse::InternalServerError().json(json!({
-            "status": "error",
-            "message": format!("Vérification du PIN indisponible: {}", e)
-        })));
-    }
-
-    let pin_manager_configured = match pin_conn.query_row(
-        "SELECT (COALESCE(pin_hash, '') <> '' AND pin_enabled = 1) FROM pin_status WHERE id = 1",
-        [],
-        |row| row.get::<_, bool>(0),
-    ) {
-        Ok(configured) => configured,
-        Err(e) => {
-            return Err(HttpResponse::InternalServerError().json(json!({
+    let _ = crate::pin_manager::init_pin_table(&pin_conn)
+        .map_err(|e| {
+            HttpResponse::InternalServerError().json(json!({
                 "status": "error",
-                "message": format!("Lecture de la configuration PIN impossible: {}", e)
-            })))
-        }
-    };
-    let legacy_pin_configured = match pin_conn.query_row(
-        "SELECT (SELECT COUNT(*) FROM settings WHERE key = 'pin_hash' AND COALESCE(value, '') <> '') > 0
-            AND (SELECT COALESCE(value, 'false') FROM settings WHERE key = 'pin_enabled') = 'true'",
-        [],
-        |row| row.get::<_, bool>(0),
-    ) {
-        Ok(configured) => configured,
-        Err(_) if pin_manager_configured => false,
-        Err(e) => return Err(HttpResponse::InternalServerError().json(json!({
-            "status": "error",
-            "message": format!("Lecture de la configuration PIN impossible: {}", e)
-        }))),
-    };
-    if !(pin_manager_configured || legacy_pin_configured) {
+                "message": format!("Vérification du PIN indisponible: {}", e)
+            }))
+        })?;
+
+    if !crate::pin_manager::pin_configured_any(&pin_conn) {
         // Repli : tant qu'aucun PIN coffre dédié n'est configuré, le PIN de
         // connexion (login_pin_*) fait office de code compte — c'est le code
         // que l'utilisateur connaît déjà. Fail-closed si absent.
@@ -8629,32 +8604,13 @@ pub(crate) fn verifier_pin_compte(
         })));
     }
 
-    match crate::pin_manager::verify_pin(&pin_conn, pin) {
+    match crate::pin_manager::verify_account_pin(&pin_conn, uq, pin) {
         Ok(true) => Ok(()),
-        Ok(false) => {
-            let salt: String = pin_conn
-                .query_row(
-                    "SELECT value FROM settings WHERE key = 'pin_salt'",
-                    [],
-                    |row| row.get(0),
-                )
-                .unwrap_or_else(|_| format!("uq_pin_{}", uq));
-            let stored_hash: String = pin_conn
-                .query_row(
-                    "SELECT value FROM settings WHERE key = 'pin_hash'",
-                    [],
-                    |row| row.get(0),
-                )
-                .unwrap_or_default();
-            if stored_hash.is_empty() || crate::pin_manager::hash_pin(pin, &salt) != stored_hash {
-                return Err(HttpResponse::BadRequest().json(json!({
-                    "status": "error",
-                    "code": "INVALID_PIN",
-                    "message": "Code PIN incorrect"
-                })));
-            }
-            Ok(())
-        }
+        Ok(false) => Err(HttpResponse::BadRequest().json(json!({
+            "status": "error",
+            "code": "INVALID_PIN",
+            "message": "Code PIN incorrect"
+        }))),
         Err(message) => Err(HttpResponse::TooManyRequests().json(json!({
             "status": "error",
             "code": "PIN_LOCKED",
@@ -9976,263 +9932,6 @@ pub async fn price_history_all() -> HttpResponse {
 }
 
 // ====================
-// CODE PIN — Configuration + Vérification
-// ====================
-
-/// Hash SHA-256 du PIN avec salt
-fn hash_pin(pin: &str, salt: &str) -> String {
-    use sha2::{Digest, Sha256};
-    let mut hasher = Sha256::new();
-    hasher.update(format!("{}{}", pin, salt).as_bytes());
-    for _ in 0..1000 {
-        let mut h = Sha256::new();
-        h.update(hasher.finalize());
-        hasher = h;
-    }
-    hex::encode(hasher.finalize())
-}
-
-/// POST /api/account/pin/verify
-/// Vérifie le code PIN
-pub async fn account_pin_verify(body: web::Json<serde_json::Value>) -> HttpResponse {
-    let uq_number = body.get("uq_number").and_then(|v| v.as_str()).unwrap_or("");
-    let pin = body.get("pin").and_then(|v| v.as_str()).unwrap_or("");
-
-    if uq_number.is_empty() || pin.is_empty() {
-        return HttpResponse::BadRequest().json(json!({
-            "status": "error",
-            "message": "uq_number et pin requis"
-        }));
-    }
-
-    if pin.len() != 4 || !pin.chars().all(|c| c.is_ascii_digit()) {
-        return HttpResponse::BadRequest().json(json!({
-            "status": "error",
-            "message": "PIN doit être 4 chiffres"
-        }));
-    }
-
-    let db_path = format!(
-        "data/users/{}.db",
-        uq_number.replace("-", "_").to_lowercase()
-    );
-    if !std::path::Path::new(&db_path).exists() {
-        return HttpResponse::NotFound().json(json!({
-            "status": "error",
-            "message": "Compte introuvable"
-        }));
-    }
-
-    let conn = match rusqlite::Connection::open(&db_path) {
-        Ok(c) => c,
-        Err(e) => {
-            return HttpResponse::InternalServerError().json(json!({
-                "status": "error",
-                "message": format!("Erreur DB: {}", e)
-            }))
-        }
-    };
-
-    // Lire le hash + salt
-    let stored_hash: String = conn
-        .query_row(
-            "SELECT value FROM settings WHERE key = 'pin_hash'",
-            [],
-            |row| row.get(0),
-        )
-        .unwrap_or_default();
-
-    let salt: String = conn
-        .query_row(
-            "SELECT value FROM settings WHERE key = 'pin_salt'",
-            [],
-            |row| row.get(0),
-        )
-        .unwrap_or_else(|_| format!("uq_pin_{}", uq_number));
-
-    if stored_hash.is_empty() {
-        return HttpResponse::Ok().json(json!({
-            "status": "success",
-            "valid": true,
-            "message": "Pas de PIN configuré"
-        }));
-    }
-
-    let computed = hash_pin(pin, &salt);
-    let valid = computed == stored_hash;
-
-    // Log échec
-    if !valid {
-        let now = chrono::Utc::now().timestamp();
-        let _ = conn.execute(
-            "INSERT INTO security_log (event_type, success, details, created_at) VALUES ('pin_failed', 0, 'Mauvais PIN', ?1)",
-            rusqlite::params![now]
-        );
-    }
-
-    HttpResponse::Ok().json(json!({
-        "status": "success",
-        "valid": valid
-    }))
-}
-
-/// POST /api/account/pin/set
-/// Configure un nouveau PIN
-pub async fn account_pin_set(body: web::Json<serde_json::Value>) -> HttpResponse {
-    let uq_number = body.get("uq_number").and_then(|v| v.as_str()).unwrap_or("");
-    let pin = body.get("pin").and_then(|v| v.as_str()).unwrap_or("");
-    let old_pin = body.get("old_pin").and_then(|v| v.as_str()).unwrap_or("");
-
-    if uq_number.is_empty() || pin.is_empty() {
-        return HttpResponse::BadRequest().json(json!({
-            "status": "error",
-            "message": "uq_number et pin requis"
-        }));
-    }
-
-    if pin.len() != 4 || !pin.chars().all(|c| c.is_ascii_digit()) {
-        return HttpResponse::BadRequest().json(json!({
-            "status": "error",
-            "message": "PIN doit être 4 chiffres"
-        }));
-    }
-
-    let db_path = format!(
-        "data/users/{}.db",
-        uq_number.replace("-", "_").to_lowercase()
-    );
-    if !std::path::Path::new(&db_path).exists() {
-        return HttpResponse::NotFound().json(json!({
-            "status": "error",
-            "message": "Compte introuvable"
-        }));
-    }
-
-    let conn = match rusqlite::Connection::open(&db_path) {
-        Ok(c) => c,
-        Err(e) => {
-            return HttpResponse::InternalServerError().json(json!({
-                "status": "error",
-                "message": format!("Erreur DB: {}", e)
-            }))
-        }
-    };
-
-    // Si PIN déjà configuré, vérifier l'ancien
-    let existing_hash: String = conn
-        .query_row(
-            "SELECT value FROM settings WHERE key = 'pin_hash'",
-            [],
-            |row| row.get(0),
-        )
-        .unwrap_or_default();
-
-    let salt: String = conn
-        .query_row(
-            "SELECT value FROM settings WHERE key = 'pin_salt'",
-            [],
-            |row| row.get(0),
-        )
-        .unwrap_or_else(|_| format!("uq_pin_{}", uq_number));
-
-    if !existing_hash.is_empty() && !old_pin.is_empty() {
-        let old_computed = hash_pin(old_pin, &salt);
-        if old_computed != existing_hash {
-            return HttpResponse::BadRequest().json(json!({
-                "status": "error",
-                "message": "Ancien PIN incorrect"
-            }));
-        }
-    }
-
-    // Sauvegarder le nouveau PIN
-    let new_hash = hash_pin(pin, &salt);
-    let now = chrono::Utc::now().timestamp();
-
-    let _ = conn.execute(
-        "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('pin_hash', ?1, ?2)",
-        rusqlite::params![new_hash, now],
-    );
-    let _ = conn.execute(
-        "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('pin_salt', ?1, ?2)",
-        rusqlite::params![salt, now],
-    );
-    let _ = conn.execute(
-        "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('pin_enabled', 'true', ?1)",
-        rusqlite::params![now]
-    );
-
-    HttpResponse::Ok().json(json!({
-        "status": "success",
-        "message": "PIN configuré avec succès"
-    }))
-}
-
-/// POST /api/account/pin/remove
-/// Désactive le PIN (nécessite le PIN actuel)
-pub async fn account_pin_remove(body: web::Json<serde_json::Value>) -> HttpResponse {
-    let uq_number = body.get("uq_number").and_then(|v| v.as_str()).unwrap_or("");
-    let pin = body.get("pin").and_then(|v| v.as_str()).unwrap_or("");
-
-    if uq_number.is_empty() || pin.is_empty() {
-        return HttpResponse::BadRequest().json(json!({
-            "status": "error",
-            "message": "uq_number et pin requis"
-        }));
-    }
-
-    let db_path = format!(
-        "data/users/{}.db",
-        uq_number.replace("-", "_").to_lowercase()
-    );
-    let conn = match rusqlite::Connection::open(&db_path) {
-        Ok(c) => c,
-        Err(e) => {
-            return HttpResponse::InternalServerError().json(json!({
-                "status": "error",
-                "message": format!("Erreur DB: {}", e)
-            }))
-        }
-    };
-
-    let salt: String = conn
-        .query_row(
-            "SELECT value FROM settings WHERE key = 'pin_salt'",
-            [],
-            |row| row.get(0),
-        )
-        .unwrap_or_else(|_| format!("uq_pin_{}", uq_number));
-
-    let stored_hash: String = conn
-        .query_row(
-            "SELECT value FROM settings WHERE key = 'pin_hash'",
-            [],
-            |row| row.get(0),
-        )
-        .unwrap_or_default();
-
-    let computed = hash_pin(pin, &salt);
-    if computed != stored_hash {
-        return HttpResponse::BadRequest().json(json!({
-            "status": "error",
-            "message": "PIN incorrect"
-        }));
-    }
-
-    let now = chrono::Utc::now().timestamp();
-    let _ = conn.execute("DELETE FROM settings WHERE key = 'pin_hash'", []);
-    let _ = conn.execute("DELETE FROM settings WHERE key = 'pin_salt'", []);
-    let _ = conn.execute(
-        "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('pin_enabled', 'false', ?1)",
-        rusqlite::params![now]
-    );
-
-    HttpResponse::Ok().json(json!({
-        "status": "success",
-        "message": "PIN désactivé"
-    }))
-}
-// ====================
 // PRÉFÉRENCES UTILISATEUR — display_unit, theme, language
 // ====================
 
@@ -10948,10 +10647,8 @@ pub async fn account_pin_set_v2(body: web::Json<serde_json::Value>) -> HttpRespo
 
     let _ = crate::pin_manager::init_pin_table(&conn);
 
-    // 4. Si un PIN existe, vérifier l'ancien
-    let status = crate::pin_manager::get_pin_status(&conn).ok();
-    let pin_exists = !matches!(status, Some(crate::pin_manager::PinStatus::NotConfigured))
-        && !matches!(status, None);
+    // 4. Si un PIN existe (pin_status OU legacy settings), vérifier l'ancien
+    let pin_exists = crate::pin_manager::pin_configured_any(&conn);
 
     if pin_exists {
         if old_pin.is_empty() {
@@ -10960,7 +10657,7 @@ pub async fn account_pin_set_v2(body: web::Json<serde_json::Value>) -> HttpRespo
                 "message": "Ancien PIN requis pour modifier"
             }));
         }
-        match crate::pin_manager::verify_pin(&conn, old_pin) {
+        match crate::pin_manager::verify_account_pin(&conn, uq_number, old_pin) {
             Ok(true) => {}
             Ok(false) => {
                 return HttpResponse::BadRequest().json(json!({
@@ -10977,15 +10674,9 @@ pub async fn account_pin_set_v2(body: web::Json<serde_json::Value>) -> HttpRespo
         }
     }
 
-    // 5. Sauvegarder le nouveau PIN
+    // 5. Sauvegarder le nouveau PIN (purge aussi le PIN legacy dans settings)
     match crate::pin_manager::set_pin(&conn, pin) {
         Ok(_) => {
-            let now = chrono::Utc::now().timestamp();
-            let _ = conn.execute(
-                "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('pin_enabled', 'true', ?1)",
-                rusqlite::params![now],
-            );
-
             HttpResponse::Ok().json(json!({
                 "status": "success",
                 "message": "PIN configuré avec succès. Utilisable immédiatement.",
@@ -11043,22 +10734,7 @@ pub async fn account_pin_verify_v2(body: web::Json<serde_json::Value>) -> HttpRe
     // Un compte neuf a pin_enabled = 0. Avant ce correctif, verify_pin
     // renvoyait toujours false → 400 « PIN incorrect » → le frontend
     // (CoffreScreen.requirePin) bloquait DÉFINITIVEMENT tout envoi.
-    let pin_configure: bool = {
-        let pm_ok = conn.query_row(
-            "SELECT (COALESCE(pin_hash,'') <> '' AND pin_enabled = 1) FROM pin_status WHERE id = 1",
-            [],
-            |row| row.get::<_, bool>(0),
-        ).unwrap_or(false);
-
-        let settings_ok: bool = conn.query_row(
-            "SELECT (SELECT COUNT(*) FROM settings WHERE key = 'pin_hash' AND COALESCE(value,'') <> '') > 0
-                AND (SELECT COALESCE(value,'false') FROM settings WHERE key = 'pin_enabled') = 'true'",
-            [],
-            |row| row.get::<_, bool>(0),
-        ).unwrap_or(false);
-
-        pm_ok || settings_ok
-    };
+    let pin_configure = crate::pin_manager::pin_configured_any(&conn);
 
     if !pin_configure {
         // Repli PIN de connexion : si l'utilisateur n'a que son code de
@@ -11089,8 +10765,9 @@ pub async fn account_pin_verify_v2(body: web::Json<serde_json::Value>) -> HttpRe
         }));
     }
 
-    // Essayer pin_manager (nouveau)
-    match crate::pin_manager::verify_pin(&conn, pin) {
+    // PIN interne unifié : pin_status (lockout 3 essais/15 min) puis
+    // legacy settings avec son VRAI algorithme (hash_pin_legacy).
+    match crate::pin_manager::verify_account_pin(&conn, uq_number, pin) {
         Ok(true) => {
             return HttpResponse::Ok().json(json!({
                 "status": "success",
@@ -11099,33 +10776,6 @@ pub async fn account_pin_verify_v2(body: web::Json<serde_json::Value>) -> HttpRe
             }));
         }
         Ok(false) => {
-            // Fallback : essayer l'ancien systeme (settings)
-            let salt_old: String = conn
-                .query_row(
-                    "SELECT value FROM settings WHERE key = 'pin_salt'",
-                    [],
-                    |row| row.get(0),
-                )
-                .unwrap_or_else(|_| format!("uq_pin_{}", uq_number));
-
-            let hash_old: String = conn
-                .query_row(
-                    "SELECT value FROM settings WHERE key = 'pin_hash'",
-                    [],
-                    |row| row.get(0),
-                )
-                .unwrap_or_default();
-
-            let computed = crate::pin_manager::hash_pin(pin, &salt_old);
-
-            if !hash_old.is_empty() && computed == hash_old {
-                return HttpResponse::Ok().json(json!({
-                    "status": "success",
-                    "valid": true,
-                    "message": "PIN correct (via settings)"
-                }));
-            }
-
             // ✅ FIX : 400 Bad Request (pas 401) pour PIN incorrect
             return HttpResponse::BadRequest().json(json!({
                 "status": "error",
@@ -13936,14 +13586,17 @@ pub async fn distribution_claim_with_pin(body: web::Json<serde_json::Value>) -> 
         .unwrap_or_default();
 
     // 3. Vérifier le PIN (hash, comparaison temps constant, fail-closed)
+    // Même garde que verify_login_pin : le hash de fallback est PUBLIC
+    // dans le repo — ne jamais l'accepter sans UQ_ALLOW_LEGACY_PIN=1.
     let pin_ok = if stored_hash.is_empty() {
-        crate::security_login::constant_time_eq(
-            &crate::security_login::hash_pin(
-                code_pin,
-                crate::security_login::DEFAULT_LOGIN_PIN_SALT,
-            ),
-            crate::security_login::FALLBACK_OWNER_PIN_HASH,
-        )
+        std::env::var("UQ_ALLOW_LEGACY_PIN").ok().as_deref() == Some("1")
+            && crate::security_login::constant_time_eq(
+                &crate::security_login::hash_pin(
+                    code_pin,
+                    crate::security_login::DEFAULT_LOGIN_PIN_SALT,
+                ),
+                crate::security_login::FALLBACK_OWNER_PIN_HASH,
+            )
     } else {
         crate::security_login::constant_time_eq(
             &crate::security_login::hash_pin(code_pin, &salt),

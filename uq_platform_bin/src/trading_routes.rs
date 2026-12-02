@@ -321,7 +321,7 @@ fn chemin_compte(uq: &str) -> String {
     format!("data/users/{}.db", uq.replace('-', "_").to_lowercase())
 }
 
-/// PIN configuré sur la base du compte ?
+/// PIN configuré sur la base du compte ? (pin_status OU legacy settings)
 pub fn pin_configure(uq: &str) -> bool {
     let chemin = chemin_compte(uq);
     if !std::path::Path::new(&chemin).exists() {
@@ -331,14 +331,7 @@ pub fn pin_configure(uq: &str) -> bool {
         return false;
     };
     let _ = crate::pin_manager::init_pin_table(&conn);
-    conn.query_row(
-        "SELECT CASE WHEN COALESCE(pin_hash, '') <> '' AND pin_enabled = 1 THEN 1 ELSE 0 END
-         FROM pin_status WHERE id = 1",
-        [],
-        |row| row.get::<_, i64>(0),
-    )
-    .map(|v| v == 1)
-    .unwrap_or(false)
+    crate::pin_manager::pin_configured_any(&conn)
 }
 
 /// Vérifie le PIN du compte. Un compte sans PIN configuré laisse passer,
@@ -352,7 +345,7 @@ pub fn verifier_pin_public(uq: &str, pin: &str) -> Result<bool, String> {
     let conn =
         Connection::open(&chemin).map_err(|e| format!("Base du compte illisible ({})", e))?;
     let _ = crate::pin_manager::init_pin_table(&conn);
-    if !pin_configure(uq) {
+    if !crate::pin_manager::pin_configured_any(&conn) {
         // Repli PIN de connexion : si un code login_pin_* existe, on le
         // vérifie au lieu d'accepter n'importe quel code ; sinon on laisse
         // passer (comportement historique des comptes sans aucun PIN).
@@ -368,7 +361,7 @@ pub fn verifier_pin_public(uq: &str, pin: &str) -> Result<bool, String> {
         }
         return Ok(true);
     }
-    crate::pin_manager::verify_pin(&conn, pin).map_err(|e| e.to_string())
+    crate::pin_manager::verify_account_pin(&conn, uq, pin)
 }
 
 fn verifier_pin(uq: &str, pin: &str) -> Result<bool, String> {
