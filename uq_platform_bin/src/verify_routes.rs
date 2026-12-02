@@ -909,10 +909,12 @@ pub async fn verify_challenge(body: web::Json<serde_json::Value>) -> HttpRespons
     );
 
     // Unicite : un nouveau code pour la meme cible invalide les precedents.
+    // Le defi qui vient d'etre insere doit etre exclu — sinon il se marque
+    // lui-meme consomme et le confirm repond toujours « expire ».
     {
         let mut garde = lock(defis());
-        for (_, d) in garde.map.iter_mut() {
-            if d.cible == cible && d.portee == portee && !d.consomme {
+        for (k, d) in garde.map.iter_mut() {
+            if k.as_str() != jeton && d.cible == cible && d.portee == portee && !d.consomme {
                 d.consomme = true;
             }
         }
