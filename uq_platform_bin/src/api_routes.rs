@@ -419,6 +419,19 @@ pub fn configure_routes(cfg: &mut web::ServiceConfig) {
             "/pay",
             web::get().to(crate::deep_link::pay_page),
         )
+        // Avis du UQ APK Store — JWT requis pour poster, modération admin.
+        .route(
+            "/api/store/reviews",
+            web::get().to(crate::store_routes::store_reviews_list),
+        )
+        .route(
+            "/api/store/reviews",
+            web::post().to(crate::store_routes::store_review_create),
+        )
+        .route(
+            "/api/store/review/moderate",
+            web::post().to(crate::store_routes::store_review_moderate),
+        )
         .route(
             "/api/rates/status",
             web::get().to(crate::engines::rates::routes::status),

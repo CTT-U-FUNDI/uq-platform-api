@@ -9,6 +9,7 @@ mod command_registry;
 mod db;
 mod demandes_handlers;
 mod deep_link;
+mod store_routes;
 mod domain;
 mod frais_plateforme;
 mod firestore_sync;
