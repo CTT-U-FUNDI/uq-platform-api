@@ -4019,6 +4019,18 @@ pub async fn chat_inbox(req: actix_web::HttpRequest, path: web::Path<String>) ->
     let db = Database::shared("uq_platform_db.json");
     let mut conversations = db.get_chat_inbox(&user_id);
     let non_lus = db.non_lus_par_pair(&user_id);
+    // Catégorie de rangement par conversation (chat_contacts.categorie).
+    // Une seule lecture du carnet de contacts, lookup en mémoire.
+    let cat_par_peer: std::collections::HashMap<String, String> =
+        crate::chat_contacts::liste_contacts(&user_id)
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|c| {
+                let peer = c.get("peer_id")?.as_str()?.to_uppercase();
+                let cat = c.get("categorie")?.as_str()?.to_string();
+                Some((peer, cat))
+            })
+            .collect();
     for conversation in conversations.iter_mut() {
         let peer = conversation
             .get("peer_id")
@@ -4026,8 +4038,13 @@ pub async fn chat_inbox(req: actix_web::HttpRequest, path: web::Path<String>) ->
             .unwrap_or("")
             .to_string();
         let compteur = non_lus.get(&peer).copied().unwrap_or(0);
+        let categorie = cat_par_peer
+            .get(&peer.to_uppercase())
+            .cloned()
+            .unwrap_or_else(|| "prive".to_string());
         if let Some(objet) = conversation.as_object_mut() {
             objet.insert("non_lus".into(), serde_json::json!(compteur));
+            objet.insert("categorie".into(), serde_json::json!(categorie));
             objet.insert(
                 "en_ligne".into(),
                 serde_json::json!(crate::chat_reseau::actif(&peer)),
