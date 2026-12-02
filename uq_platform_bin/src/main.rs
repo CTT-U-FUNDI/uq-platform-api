@@ -8,6 +8,7 @@ mod chat_reseau;
 mod command_registry;
 mod db;
 mod demandes_handlers;
+mod deep_link;
 mod domain;
 mod frais_plateforme;
 mod firestore_sync;

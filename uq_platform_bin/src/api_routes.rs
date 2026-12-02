@@ -409,6 +409,16 @@ pub fn configure_routes(cfg: &mut web::ServiceConfig) {
             "/api/rates/live",
             web::get().to(crate::engines::rates::routes::live),
         )
+        // Deep links paiement : assetlinks (Android App Links) + page /pay
+        // (pont web → app, avec repli téléchargement APK).
+        .route(
+            "/.well-known/assetlinks.json",
+            web::get().to(crate::deep_link::assetlinks),
+        )
+        .route(
+            "/pay",
+            web::get().to(crate::deep_link::pay_page),
+        )
         .route(
             "/api/rates/status",
             web::get().to(crate::engines::rates::routes::status),
