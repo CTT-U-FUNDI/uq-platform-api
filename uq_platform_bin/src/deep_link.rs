@@ -101,9 +101,11 @@ pub async fn pay_page(req: HttpRequest) -> HttpResponse {
   <div class="dest">{to}</div>
   {amt_block}
   <a class="btn primary" id="openapp" href="{app_url}">Ouvrir dans l'app UQZ</a>
-  <a class="btn ghost" href="https://uqplatform.com/uqz-latest.apk">Télécharger UQZ</a>
+  <a class="btn ghost" href="https://play.google.com/store/apps/details?id=com.uq.platform" target="_blank" rel="noopener">Google Play</a>
+  <a class="btn ghost" href="https://uqplatform.com/apkstore.html#apple">App Store</a>
+  <a class="btn ghost" href="https://uqplatform.com/apkstore.html">UQ APK Store</a>
   <p class="tiny">Si l'app est installée, elle s'ouvre directement sur l'écran de paiement.
-  Sinon, installe UQZ puis scanne à nouveau ce QR code.<br/>
+  Sinon, installe UQZ depuis le store de ton choix puis scanne à nouveau ce QR code.<br/>
   <a href="https://uqplatform.com" style="color:#5aa2ff">uqplatform.com</a> ·
   <a href="https://uq-borb-node.onrender.com/sante" style="color:#5aa2ff">santé nœud</a></p>
 </div>
