@@ -2807,6 +2807,31 @@ impl Database {
         rows.map(|row| row.map_err(|e| e.to_string())).collect()
     }
 
+    /// Compteurs par type d'interaction d'un item — alimente le miroir
+    /// Firestore (item_counters/{id}) pour la redondance cloud.
+    pub fn shop_item_interaction_counts(
+        &self,
+        item_id: &str,
+    ) -> Result<serde_json::Value, String> {
+        let conn = self.sqlite_pool.get().map_err(|e| e.to_string())?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT type, COUNT(*) FROM item_interactions
+                 WHERE item_id = ?1 GROUP BY type",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(rusqlite::params![item_id], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+            })
+            .map_err(|e| e.to_string())?;
+        let mut out = serde_json::json!({});
+        for row in rows.flatten() {
+            out[row.0] = serde_json::json!(row.1);
+        }
+        Ok(out)
+    }
+
     // ====================
     // 📣 PUBLICATIONS — annonces, conferences (7 jours)
     // ====================

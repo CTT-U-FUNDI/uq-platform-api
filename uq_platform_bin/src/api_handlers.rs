@@ -5857,6 +5857,27 @@ pub async fn zando_item_interact(
     let item_id = path.into_inner();
     match db.add_shop_item_interaction(&item_id, &claims.sub, interaction_type, &data) {
         Ok(()) => {
+            /* Miroir cloud : les compteurs de l'item sont projetés dans
+             * Firestore (item_counters/{id}) en plus de la sauvegarde
+             * GitHub chiffrée de la DB — redondance multi-cloud pour que
+             * les stats survivent à tout incident, déconnexion incluse. */
+            if let Ok(counts) = db.shop_item_interaction_counts(&item_id) {
+                let doc_id: String = item_id
+                    .chars()
+                    .map(|c| if c == '/' || c == '?' || c == '#' { '_' } else { c })
+                    .collect();
+                crate::firestore_sync::ecrire(
+                    &format!("item_counters/{}", doc_id),
+                    &json!({
+                        "item_id": item_id,
+                        "views": counts.get("view").and_then(|v| v.as_i64()).unwrap_or(0),
+                        "likes": counts.get("like").and_then(|v| v.as_i64()).unwrap_or(0),
+                        "comments": counts.get("comment").and_then(|v| v.as_i64()).unwrap_or(0),
+                        "shares": counts.get("share").and_then(|v| v.as_i64()).unwrap_or(0),
+                        "updated_at": chrono::Utc::now().timestamp(),
+                    }),
+                );
+            }
             // Badge de l'ecran Zando : le vendeur est prevenu, jamais pour soi-meme.
             if interaction_type == "like" || interaction_type == "comment" {
                 if let Some(item) = db.get_shop_item_by_id(&item_id) {
