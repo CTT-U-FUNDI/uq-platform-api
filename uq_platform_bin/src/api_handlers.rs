@@ -8476,12 +8476,11 @@ pub async fn allocate_wallets(
         }
     };
 
-    // multi_wallets vit dans la DB partagée uq_platform_db.db — pas uq_index.db
-    let conn = match Database::shared("uq_platform_db.json").conn() {
+    let conn = match rusqlite::Connection::open("uq_index.db") {
         Ok(c) => c,
         Err(e) => {
             return HttpResponse::InternalServerError()
-                .json(json!({"status":"error","message":format!("DB partagée: {e}")}))
+                .json(json!({"status":"error","message":e.to_string()}))
         }
     };
 

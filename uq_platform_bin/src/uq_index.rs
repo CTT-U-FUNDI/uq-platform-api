@@ -97,6 +97,45 @@ impl UqIndex {
         "#,
         )?;
 
+        // Multi-wallets : soldes multi-devises + registre transferts/conversions.
+        // Vit dans uq_index.db — même registre que trading_routes, wallet_deposit,
+        // aidants et profile_routes.
+        conn.execute_batch(
+            r#"
+            CREATE TABLE IF NOT EXISTS multi_wallets (
+                uq_number TEXT NOT NULL,
+                currency TEXT NOT NULL,
+                balance REAL NOT NULL DEFAULT 0,
+                updated_at INTEGER NOT NULL,
+                UNIQUE(uq_number, currency)
+            );
+            CREATE INDEX IF NOT EXISTS idx_multi_wallets_uq ON multi_wallets(uq_number);
+            CREATE TABLE IF NOT EXISTS wallet_transfers (
+                transfer_id TEXT PRIMARY KEY,
+                sender_uq TEXT NOT NULL,
+                recipient_uq TEXT NOT NULL,
+                currency TEXT NOT NULL,
+                amount REAL NOT NULL,
+                fee REAL NOT NULL,
+                memo TEXT NOT NULL,
+                created_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_wallet_transfers_sender ON wallet_transfers(sender_uq, created_at);
+            CREATE INDEX IF NOT EXISTS idx_wallet_transfers_recipient ON wallet_transfers(recipient_uq, created_at);
+            CREATE TABLE IF NOT EXISTS wallet_conversions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                uq_number TEXT NOT NULL,
+                from_currency TEXT NOT NULL,
+                to_currency TEXT NOT NULL,
+                amount_in REAL NOT NULL,
+                amount_out REAL NOT NULL,
+                rate_borb REAL NOT NULL,
+                created_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_wallet_conversions_uq ON wallet_conversions(uq_number, created_at);
+        "#,
+        )?;
+
         // MIGRATION PROFIL COMPLET (12 Oct 2026)
         let migrations_profil = [
             "ALTER TABLE uq_index ADD COLUMN sexe TEXT DEFAULT ''",

@@ -419,11 +419,18 @@ pub fn create_account(input: CreateAccountInput, is_owner: bool) -> Result<Accou
         .ok();
     }
 
-    // 7.65 multi_wallets : soldes multi-devises dans la DB PARTAGÉE
-    // (uq_platform_db.db) — c'est là que les transferts/lectures soldes
-    // s'exécutent. La DB du compte ne contient pas cette table.
+    // 7.65 multi_wallets : soldes multi-devises dans uq_index.db (le registre
+    // partagé — même base que trading_routes, wallet_deposit, aidants).
+    // La DB du compte ne contient pas cette table.
     {
-        if let Ok(shared) = crate::database::Database::shared("uq_platform_db.json").conn() {
+        if let Ok(shared) = rusqlite::Connection::open("uq_index.db") {
+            let _ = shared.busy_timeout(std::time::Duration::from_secs(5));
+            let _ = shared.execute_batch(
+                "CREATE TABLE IF NOT EXISTS multi_wallets (
+                    uq_number TEXT NOT NULL, currency TEXT NOT NULL,
+                    balance REAL NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL,
+                    UNIQUE(uq_number, currency));",
+            );
             for currency in crate::wallets::DEVISES_DEFAUT.iter() {
                 let _ = shared.execute(
                     "INSERT OR IGNORE INTO multi_wallets (uq_number, currency, balance, updated_at)

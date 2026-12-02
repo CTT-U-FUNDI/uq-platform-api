@@ -2,8 +2,9 @@
 // 💰 MULTI-WALLETS — soldes multi-devises + taux live + cache hors-ligne
 // ====================
 //
-// `multi_wallets` vit dans la DB PARTAGÉE (uq_platform_db.db) : un transfert
-// entre deux comptes tient dans une seule transaction SQLite. Chaque DB de
+// `multi_wallets` vit dans uq_index.db (le registre partagé, comme
+// trading_routes / wallet_deposit / aidants) : un transfert entre deux
+// comptes tient dans une seule transaction SQLite. Chaque DB de
 // compte garde dans `rate_cache` (migration v6) le dernier taux observé —
 // l'app affiche les soldes et taux même hors-ligne, et le cache se rafraîchit
 // à chaque lecture en ligne.
@@ -41,10 +42,32 @@ fn maintenant() -> i64 {
     chrono::Utc::now().timestamp()
 }
 
-fn base_partagee() -> Option<r2d2::PooledConnection<r2d2_sqlite::SqliteConnectionManager>> {
-    crate::database::Database::shared("uq_platform_db.json")
-        .conn()
-        .ok()
+/// Ouvre le registre uq_index.db (multi_wallets y vit, comme
+/// trading_routes / wallet_deposit / aidants / profile_routes) et garantit
+/// les tables même si l'index n'a pas encore été initialisé.
+fn registre() -> Option<rusqlite::Connection> {
+    let conn = rusqlite::Connection::open("uq_index.db").ok()?;
+    let _ = conn.busy_timeout(std::time::Duration::from_secs(5));
+    let _ = conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS multi_wallets (
+            uq_number TEXT NOT NULL,
+            currency TEXT NOT NULL,
+            balance REAL NOT NULL DEFAULT 0,
+            updated_at INTEGER NOT NULL,
+            UNIQUE(uq_number, currency)
+        );
+        CREATE TABLE IF NOT EXISTS wallet_conversions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            uq_number TEXT NOT NULL,
+            from_currency TEXT NOT NULL,
+            to_currency TEXT NOT NULL,
+            amount_in REAL NOT NULL,
+            amount_out REAL NOT NULL,
+            rate_borb REAL NOT NULL,
+            created_at INTEGER NOT NULL
+        );",
+    );
+    Some(conn)
 }
 
 fn chemin_base_compte(uq: &str) -> String {
@@ -126,9 +149,9 @@ pub async fn soldes(req: HttpRequest, path: web::Path<String>) -> HttpResponse {
 
     let now = maintenant();
 
-    let Some(conn) = base_partagee() else {
+    let Some(conn) = registre() else {
         return HttpResponse::InternalServerError().json(json!({
-            "status": "error", "message": "Base partagée indisponible"
+            "status": "error", "message": "Registre uq_index indisponible"
         }));
     };
 
@@ -263,9 +286,9 @@ pub async fn convertir(req: HttpRequest, body: web::Json<serde_json::Value>) -> 
         }));
     }
 
-    let Some(mut conn) = base_partagee() else {
+    let Some(mut conn) = registre() else {
         return HttpResponse::InternalServerError().json(json!({
-            "status": "error", "message": "Base partagée indisponible"
+            "status": "error", "message": "Registre uq_index indisponible"
         }));
     };
     let now = maintenant();
