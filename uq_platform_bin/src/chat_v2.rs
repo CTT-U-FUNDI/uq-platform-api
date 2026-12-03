@@ -30,6 +30,321 @@ fn auth_user(req: &HttpRequest) -> Result<crate::auth::Claims, HttpResponse> {
     crate::auth_guard::exiger_auth(req)
 }
 
+/* ==================== INVITATIONS & RELATION ====================
+ * Regle : on ne peut PAS ecrire a quelqu'un qu'on ne connait pas.
+ * Il faut d'abord envoyer une invitation ; des qu'elle est acceptee,
+ * la conversation s'ouvre dans les deux sens.
+ * Une conversation deja existante (historique) reste toujours ouverte. */
+
+fn ensure_invites(d: &Database) {
+    if let Ok(c) = d.conn() {
+        let _ = c.execute_batch(
+            "CREATE TABLE IF NOT EXISTS chat_invites (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                from_uq TEXT NOT NULL,
+                to_uq TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending',
+                created_at INTEGER NOT NULL,
+                responded_at INTEGER,
+                UNIQUE(from_uq, to_uq)
+            );
+            CREATE INDEX IF NOT EXISTS idx_chat_invites_to
+                ON chat_invites (to_uq, status);",
+        );
+    }
+}
+
+fn now_ts() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+/// Vrai si l'un des deux a deja ecrit a l'autre (historique = confiance etablie).
+fn historique_existe(d: &Database, a: &str, b: &str) -> bool {
+    if let Ok(c) = d.conn() {
+        c.query_row(
+            "SELECT COUNT(1) FROM chat_messages
+             WHERE (sender = ?1 AND recipient = ?2)
+                OR (sender = ?2 AND recipient = ?1)",
+            rusqlite::params![a, b],
+            |r| r.get::<_, i64>(0),
+        )
+        .map(|n| n > 0)
+        .unwrap_or(false)
+    } else {
+        false
+    }
+}
+
+/// Contact non supprime dans le carnet de `uq` vers `peer`.
+fn est_contact(uq: &str, peer: &str) -> bool {
+    crate::chat_contacts::contact(uq, peer)
+        .map(|c| !c.get("deleted").and_then(|v| v.as_bool()).unwrap_or(false))
+        .unwrap_or(false)
+}
+
+/// Statut de l'invitation directe from→to : "none"|"pending"|"accepted"|"declined".
+fn statut_invite(d: &Database, from: &str, to: &str) -> String {
+    ensure_invites(d);
+    if let Ok(c) = d.conn() {
+        c.query_row(
+            "SELECT status FROM chat_invites WHERE from_uq = ?1 AND to_uq = ?2",
+            rusqlite::params![from, to],
+            |r| r.get::<_, String>(0),
+        )
+        .unwrap_or_else(|_| "none".to_string())
+    } else {
+        "none".to_string()
+    }
+}
+
+/// La discussion est-elle permise ?
+/// historique OU contact dans un sens OU invitation acceptee dans un sens.
+fn peut_discuter(d: &Database, a: &str, b: &str) -> (bool, &'static str) {
+    if historique_existe(d, a, b) {
+        return (true, "historique");
+    }
+    if est_contact(a, b) || est_contact(b, a) {
+        return (true, "contact");
+    }
+    if statut_invite(d, a, b) == "accepted" || statut_invite(d, b, a) == "accepted" {
+        return (true, "invitation_acceptee");
+    }
+    if statut_invite(d, a, b) == "pending" {
+        return (false, "invitation_envoyee");
+    }
+    if statut_invite(d, b, a) == "pending" {
+        return (false, "invitation recue");
+    }
+    (false, "aucun_lien")
+}
+
+/// GET /api/chat/v2/relation?me=&peer=
+/// Etat de la relation : peut-on discuter ? invitation en attente ?
+pub async fn relation(req: HttpRequest, query: web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let me = query.get("me").cloned().unwrap_or_default();
+    let me = me.trim();
+    if me.is_empty() {
+        return HttpResponse::BadRequest().json(json!({"status":"error","message":"parametre me requis"}));
+    }
+    let claims = match auth_soi_ou_owner(&req, me) {
+        Ok(c) => c,
+        Err(r) => return r,
+    };
+    let peer_saisi = query.get("peer").cloned().unwrap_or_default();
+    let peer = match crate::uq_public_alias::resoudre_destinataire(&peer_saisi) {
+        Some(uq) => uq,
+        None => {
+            return HttpResponse::NotFound().json(json!({"status":"error","message":"Interlocuteur introuvable"}))
+        }
+    };
+    let d = db();
+    let (can, rel) = peut_discuter(&d, me, &peer);
+    HttpResponse::Ok().json(json!({
+        "status": "success",
+        "me": claims.sub,
+        "peer": peer,
+        "can_chat": can,
+        "relation": rel,
+        "invitation_envoyee": rel == "invitation_envoyee",
+        "invitation_recue": rel == "invitation recue",
+    }))
+}
+
+/// POST /api/chat/v2/invite
+/// Envoyer une invitation de discussion. Le JWT fait foi pour l'expediteur.
+pub async fn invite(req: HttpRequest, body: web::Json<serde_json::Value>) -> HttpResponse {
+    let claims = match auth_user(&req) {
+        Ok(c) => c,
+        Err(r) => return r,
+    };
+    let from = claims.sub.trim().to_uppercase();
+    let to_saisi = body.get("to").and_then(|v| v.as_str()).unwrap_or("").trim();
+    let to = match crate::uq_public_alias::resoudre_destinataire(to_saisi) {
+        Some(uq) => uq,
+        None => {
+            return HttpResponse::BadRequest().json(json!({"status":"error","message":"Destinataire introuvable"}))
+        }
+    };
+    if to.eq_ignore_ascii_case(&from) {
+        return HttpResponse::BadRequest().json(json!({"status":"error","message":"Impossible de s'inviter soi-meme"}));
+    }
+    let d = db();
+    let (can, rel) = peut_discuter(&d, &from, &to);
+    if can {
+        return HttpResponse::Ok().json(json!({"status":"success","deja_lie": true, "relation": rel}));
+    }
+    ensure_invites(&d);
+    if let Ok(c) = d.conn() {
+        // pending existant ou nouveau ; declined → on repasse en pending
+        let _ = c.execute(
+            "INSERT INTO chat_invites (from_uq, to_uq, status, created_at)
+             VALUES (?1, ?2, 'pending', ?3)
+             ON CONFLICT(from_uq, to_uq) DO UPDATE SET
+                status = CASE WHEN chat_invites.status = 'accepted' THEN 'accepted' ELSE 'pending' END,
+                responded_at = CASE WHEN chat_invites.status = 'accepted' THEN chat_invites.responded_at ELSE NULL END",
+            rusqlite::params![from, to, now_ts()],
+        );
+    }
+    HttpResponse::Ok().json(json!({
+        "status": "success",
+        "invitation": "pending",
+        "message": "Invitation envoyee — la discussion s'ouvrira des son acceptation"
+    }))
+}
+
+/// POST /api/chat/v2/invite/respond
+/// Le destinataire accepte ou refuse l'invitation.
+pub async fn invite_respond(req: HttpRequest, body: web::Json<serde_json::Value>) -> HttpResponse {
+    let uq = body.get("uq").and_then(|v| v.as_str()).unwrap_or("").trim();
+    let from = body.get("from").and_then(|v| v.as_str()).unwrap_or("").trim();
+    let accept = body.get("accept").and_then(|v| v.as_bool()).unwrap_or(false);
+    if uq.is_empty() || from.is_empty() {
+        return HttpResponse::BadRequest().json(json!({"status":"error","message":"uq et from requis"}));
+    }
+    if let Err(r) = auth_soi_ou_owner(&req, uq) {
+        return r;
+    }
+    let d = db();
+    ensure_invites(&d);
+    let n = if let Ok(c) = d.conn() {
+        c.execute(
+            "UPDATE chat_invites SET status = ?1, responded_at = ?2
+             WHERE from_uq = ?3 AND to_uq = ?4 AND status = 'pending'",
+            rusqlite::params![if accept { "accepted" } else { "declined" }, now_ts(), from, uq],
+        ).unwrap_or(0)
+    } else { 0 };
+    if n == 0 {
+        return HttpResponse::NotFound().json(json!({
+            "status": "error",
+            "message": "Invitation introuvable ou deja traitee"
+        }));
+    }
+    if accept {
+        // Les deux deviennent contacts : la discussion s'ouvre.
+        crate::chat_contacts::ajouter_contact(uq, from, None, None);
+        crate::chat_contacts::ajouter_contact(from, uq, None, None);
+    }
+    HttpResponse::Ok().json(json!({
+        "status": "success",
+        "acceptee": accept,
+        "contacts_ajoutes": accept,
+    }))
+}
+
+/// GET /api/chat/v2/requests?uq=
+/// Invitations recues et envoyees en attente.
+pub async fn requests(req: HttpRequest, query: web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let uq = query.get("uq").cloned().unwrap_or_default();
+    let uq = uq.trim();
+    if uq.is_empty() {
+        return HttpResponse::BadRequest().json(json!({"status":"error","message":"parametre uq requis"}));
+    }
+    if let Err(r) = auth_soi_ou_owner(&req, uq) {
+        return r;
+    }
+    let d = db();
+    ensure_invites(&d);
+    let mut recues = Vec::new();
+    let mut envoyees = Vec::new();
+    if let Ok(c) = d.conn() {
+        if let Ok(mut stmt) = c.prepare(
+            "SELECT from_uq, to_uq, created_at FROM chat_invites
+             WHERE status = 'pending' AND (from_uq = ?1 OR to_uq = ?1)",
+        ) {
+            if let Ok(mut rows) = stmt.query(rusqlite::params![uq]) {
+            while let Ok(Some(row)) = rows.next() {
+                let from: String = row.get(0).unwrap_or_default();
+                let to: String = row.get(1).unwrap_or_default();
+                let ts: i64 = row.get(2).unwrap_or(0);
+                let (peer, sens) = if from == uq { (to.clone(), "envoyee") } else { (from.clone(), "recue") };
+                let (pseudo, _nom) = crate::uq_public_alias::get_public_identity(&peer);
+                let item = json!({
+                    "peer": peer,
+                    "pseudo": pseudo,
+                    "sens": sens,
+                    "created_at": ts,
+                });
+                if sens == "recue" { recues.push(item); } else { envoyees.push(item); }
+            }
+            }
+        }
+    }
+    HttpResponse::Ok().json(json!({
+        "status": "success",
+        "uq": uq,
+        "recues": recues,
+        "envoyees": envoyees,
+        "total": recues.len() + envoyees.len(),
+    }))
+}
+
+/// GET /api/chat/v2/notifs?uq=
+/// Centre de notifications chat : invitations reçues, non-lus, demandes.
+pub async fn notifs(req: HttpRequest, query: web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let uq = query.get("uq").cloned().unwrap_or_default();
+    let uq = uq.trim();
+    if uq.is_empty() {
+        return HttpResponse::BadRequest().json(json!({"status":"error","message":"parametre uq requis"}));
+    }
+    if let Err(r) = auth_soi_ou_owner(&req, uq) {
+        return r;
+    }
+    let d = db();
+    ensure_invites(&d);
+
+    // Invitations reçues en attente (avec pseudo de l'expediteur)
+    let mut invitations = Vec::new();
+    if let Ok(c) = d.conn() {
+        if let Ok(mut stmt) = c.prepare(
+            "SELECT from_uq, created_at FROM chat_invites
+             WHERE to_uq = ?1 AND status = 'pending' ORDER BY created_at DESC",
+        ) {
+            if let Ok(mut rows) = stmt.query(rusqlite::params![uq]) {
+                while let Ok(Some(row)) = rows.next() {
+                    let from: String = row.get(0).unwrap_or_default();
+                    let ts: i64 = row.get(1).unwrap_or(0);
+                    let (pseudo, _nom) = crate::uq_public_alias::get_public_identity(&from);
+                    invitations.push(json!({
+                        "type": "invitation",
+                        "from": from,
+                        "pseudo": pseudo,
+                        "created_at": ts,
+                    }));
+                }
+            }
+        }
+    }
+
+    // Conversations avec non-lus
+    let non_lus = d.non_lus_par_pair(uq);
+    let mut messages_non_lus = Vec::new();
+    let mut total_non_lus = 0usize;
+    for (peer, n) in &non_lus {
+        if *n == 0 { continue; }
+        total_non_lus += n;
+        let (pseudo, _nom) = crate::uq_public_alias::get_public_identity(peer);
+        messages_non_lus.push(json!({
+            "type": "messages",
+            "peer": peer,
+            "pseudo": pseudo,
+            "non_lus": n,
+        }));
+    }
+
+    HttpResponse::Ok().json(json!({
+        "status": "success",
+        "uq": uq,
+        "invitations": invitations,
+        "messages_non_lus": messages_non_lus,
+        "total_invitations": invitations.len(),
+        "total_non_lus": total_non_lus,
+        "en_ligne": crate::chat_reseau::actif(uq),
+    }))
+}
+
 /// GET /api/chat/v2/contacts/{uq}
 /// Carnet de contacts + conversations : categorie, dernier message,
 /// non-lus, presence. C'est la source unique de l'ecran Contacts.
@@ -248,6 +563,26 @@ pub async fn send(req: HttpRequest, body: web::Json<serde_json::Value>) -> HttpR
             "status": "error",
             "code": "BLOCKED",
             "message": "Ce membre ne peut plus recevoir vos messages"
+        }));
+    }
+
+    // Invitation obligatoire : on ne peut ecrire qu'a un contact, a un
+    // ancien correspondant, ou a quelqu'un qui a accepte notre invitation.
+    let d = db();
+    let (can, rel) = peut_discuter(&d, &sender, &recipient);
+    if !can {
+        let code = if rel == "invitation_envoyee" { "INVITE_PENDING" } else { "INVITE_REQUIRED" };
+        return HttpResponse::Forbidden().json(json!({
+            "status": "error",
+            "code": code,
+            "relation": rel,
+            "message": if rel == "invitation_envoyee" {
+                "Invitation deja envoyee — en attente d'acceptation"
+            } else if rel == "invitation recue" {
+                "Cette personne vous a invite : repondez d'abord"
+            } else {
+                "Envoyez d'abord une invitation pour discuter avec ce membre"
+            }
         }));
     }
 

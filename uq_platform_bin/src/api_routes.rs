@@ -1798,6 +1798,23 @@ pub fn configure_routes(cfg: &mut web::ServiceConfig) {
         )
         .route("/api/chat/v2/send", web::post().to(crate::chat_v2::send))
         .route(
+            "/api/chat/v2/relation",
+            web::get().to(crate::chat_v2::relation),
+        )
+        .route("/api/chat/v2/invite", web::post().to(crate::chat_v2::invite))
+        .route(
+            "/api/chat/v2/invite/respond",
+            web::post().to(crate::chat_v2::invite_respond),
+        )
+        .route(
+            "/api/chat/v2/requests",
+            web::get().to(crate::chat_v2::requests),
+        )
+        .route(
+            "/api/chat/v2/notifs",
+            web::get().to(crate::chat_v2::notifs),
+        )
+        .route(
             "/api/chat/v2/thread/{peer}",
             web::get().to(crate::chat_v2::thread),
         )
