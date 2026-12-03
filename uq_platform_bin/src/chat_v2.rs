@@ -597,11 +597,19 @@ pub async fn notifs(req: HttpRequest, query: web::Query<std::collections::HashMa
         }));
     }
 
+    // Signalements en attente contre ce compte : la personne peut
+    // contester depuis la cloche (copie deja notifiee via
+    // screen_notifications pour les autres canaux).
+    let signalements = crate::chat_reports::signalements_contre(uq);
+    let total_signalements = signalements.len();
+
     HttpResponse::Ok().json(json!({
         "status": "success",
         "uq": uq,
         "invitations": invitations,
         "invitations_refusees": refusees,
+        "signalements": signalements,
+        "total_signalements": total_signalements,
         "messages_non_lus": messages_non_lus,
         "total_invitations": invitations.len(),
         "total_non_lus": total_non_lus,

@@ -1023,6 +1023,10 @@ pub fn configure_routes(cfg: &mut web::ServiceConfig) {
             web::post().to(crate::chat_reports::chat_signaler),
         )
         .route(
+            "/api/chat/report/{id}/reponse",
+            web::post().to(crate::chat_reports::chat_signaler_reponse),
+        )
+        .route(
             "/api/chat/reports",
             web::get().to(crate::chat_reports::chat_signalements_list),
         )

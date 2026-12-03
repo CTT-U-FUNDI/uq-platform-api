@@ -32,7 +32,9 @@ CREATE TABLE IF NOT EXISTS chat_reports (
     preuve TEXT,
     statut TEXT NOT NULL DEFAULT 'en_attente',
     created_at INTEGER NOT NULL,
-    reviewed_at INTEGER
+    reviewed_at INTEGER,
+    reponse TEXT NOT NULL DEFAULT '',
+    reponse_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_chat_reports_cible ON chat_reports(target_uq, statut);
 CREATE INDEX IF NOT EXISTS idx_chat_reports_emetteur ON chat_reports(reporter_uq, statut);
@@ -52,6 +54,20 @@ fn ouvrir() -> Result<Connection, HttpResponse> {
         match Connection::open(chemin) {
             Ok(conn) => {
                 let _ = conn.execute_batch(TABLE_SQL);
+                // Colonnes de contestation ajoutees apres coup : la
+                // migration doit etre rejouable a chaque ouverture.
+                crate::database::Database::ajouter_colonne_si_absente(
+                    &conn,
+                    "chat_reports",
+                    "reponse",
+                    "TEXT NOT NULL DEFAULT ''",
+                );
+                crate::database::Database::ajouter_colonne_si_absente(
+                    &conn,
+                    "chat_reports",
+                    "reponse_at",
+                    "INTEGER",
+                );
                 return Ok(conn);
             }
             Err(erreur) => {
@@ -112,11 +128,13 @@ fn ligne(row: &rusqlite::Row) -> rusqlite::Result<serde_json::Value> {
         "statut": row.get::<_, String>(6)?,
         "created_at": row.get::<_, i64>(7)?,
         "reviewed_at": row.get::<_, Option<i64>>(8)?,
+        "reponse": row.get::<_, String>(9)?,
+        "reponse_at": row.get::<_, Option<i64>>(10)?,
     }))
 }
 
 const COLONNES: &str =
-    "id, reporter_uq, target_uq, motif, description, preuve, statut, created_at, reviewed_at";
+    "id, reporter_uq, target_uq, motif, description, preuve, statut, created_at, reviewed_at, reponse, reponse_at";
 
 /// POST /api/chat/report — { cible_uq, motif, description?, preuve? }
 pub async fn chat_signaler(req: HttpRequest, body: web::Json<serde_json::Value>) -> HttpResponse {
@@ -159,6 +177,14 @@ pub async fn chat_signaler(req: HttpRequest, body: web::Json<serde_json::Value>)
         .chars()
         .take(DESCRIPTION_MAX_CAR)
         .collect::<String>();
+    // Les raisons sont obligatoires : un signalement sans explication
+    // n'est pas exploitable par la moderation ni contestable par la cible.
+    if description.chars().count() < 10 {
+        return HttpResponse::BadRequest().json(json!({
+            "status": "error",
+            "message": "decrivez les raisons du signalement (10 caracteres minimum)",
+        }));
+    }
 
     // La preuve est facultative et doit rester une image locale, jamais une URL
     // vers un service tiers.
@@ -207,6 +233,37 @@ pub async fn chat_signaler(req: HttpRequest, body: web::Json<serde_json::Value>)
     match resultat {
         Ok(_) => {
             let id = conn.last_insert_rowid();
+            // Distribution : copie a la personne signalee (elle peut
+            // contester) et aux roles competents (file de moderation +
+            // notification owner). Le signalement brut ne juge pas —
+            // la contestation est enregistree a cote pour la revue.
+            let libelle = MOTIFS
+                .iter()
+                .find(|m| **m == motif)
+                .copied()
+                .unwrap_or(motif);
+            let pseudo_emetteur =
+                crate::uq_public_alias::get_public_identity(&claims.sub).0;
+            crate::trading_routes::push_notification(
+                &normaliser(&cible),
+                "signalement",
+                "Vous avez été signalé",
+                &format!(
+                    "{} vous signale pour « {} ». Vous pouvez consulter les raisons et envoyer votre contestation depuis vos notifications.",
+                    pseudo_emetteur, libelle
+                ),
+                &format!("report:{}", id),
+            );
+            crate::trading_routes::push_notification(
+                crate::auth_guard::OWNER_UQ,
+                "signalement",
+                "Nouveau signalement",
+                &format!(
+                    "{} → {} · motif « {} ». File: /api/chat/reports",
+                    pseudo_emetteur, normaliser(&cible), libelle
+                ),
+                &format!("report:{}", id),
+            );
             HttpResponse::Ok().json(json!({
                 "status": "success",
                 "id": id,
@@ -325,6 +382,157 @@ pub async fn chat_signalement_review(
             "status": "error",
             "message": erreur.to_string(),
         })),
+    }
+}
+
+/// POST /api/chat/report/{id}/reponse — { reponse }
+/// La personne signalee conteste ou se justifie. Une seule reponse,
+/// uniquement tant que le signalement est en_attente ; elle est
+/// distribuee a l'emetteur et a la moderation.
+pub async fn chat_signaler_reponse(
+    req: HttpRequest,
+    path: web::Path<i64>,
+    body: web::Json<serde_json::Value>,
+) -> HttpResponse {
+    let claims = match crate::auth_guard::exiger_auth(&req) {
+        Ok(claims) => claims,
+        Err(response) => return response,
+    };
+    let id = path.into_inner();
+    let reponse = body
+        .get("reponse")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .chars()
+        .take(DESCRIPTION_MAX_CAR)
+        .collect::<String>();
+    if reponse.chars().count() < 10 {
+        return HttpResponse::BadRequest().json(json!({
+            "status": "error",
+            "message": "ecrivez votre justification (10 caracteres minimum)",
+        }));
+    }
+
+    let conn = match ouvrir() {
+        Ok(conn) => conn,
+        Err(response) => return response,
+    };
+    // La cible est lue AVANT mise a jour : elle ne peut repondre qu'a
+    // SES signalements, jamais a ceux des autres.
+    let ligne = conn.query_row(
+        "SELECT reporter_uq, target_uq, statut, reponse FROM chat_reports WHERE id = ?1",
+        params![id],
+        |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, String>(3)?,
+            ))
+        },
+    );
+    let (reporter, cible, statut, deja) = match ligne {
+        Ok(t) => t,
+        Err(_) => {
+            return HttpResponse::NotFound().json(json!({
+                "status": "error",
+                "message": "signalement introuvable",
+            }))
+        }
+    };
+    if cible != normaliser(&claims.sub) {
+        return HttpResponse::Forbidden().json(json!({
+            "status": "error",
+            "message": "seule la personne signalee peut contester",
+        }));
+    }
+    if statut != "en_attente" {
+        return HttpResponse::Conflict().json(json!({
+            "status": "error",
+            "message": "ce signalement est deja traite",
+        }));
+    }
+    if !deja.trim().is_empty() {
+        return HttpResponse::Conflict().json(json!({
+            "status": "error",
+            "message": "vous avez deja envoye votre contestation",
+        }));
+    }
+    match conn.execute(
+        "UPDATE chat_reports SET reponse = ?1, reponse_at = ?2 WHERE id = ?3",
+        params![reponse, chrono::Utc::now().timestamp(), id],
+    ) {
+        Ok(_) => {
+            let pseudo_cible =
+                crate::uq_public_alias::get_public_identity(&cible).0;
+            crate::trading_routes::push_notification(
+                &reporter,
+                "signalement",
+                "Réponse à votre signalement",
+                &format!(
+                    "{} a repondu : « {}… »",
+                    pseudo_cible,
+                    reponse.chars().take(80).collect::<String>()
+                ),
+                &format!("report:{}", id),
+            );
+            crate::trading_routes::push_notification(
+                crate::auth_guard::OWNER_UQ,
+                "signalement",
+                "Contestation reçue",
+                &format!(
+                    "{} conteste le signalement #{} : « {}… »",
+                    pseudo_cible,
+                    id,
+                    reponse.chars().take(80).collect::<String>()
+                ),
+                &format!("report:{}", id),
+            );
+            HttpResponse::Ok().json(json!({
+                "status": "success",
+                "id": id,
+                "message": "contestations enregistree, la moderation en tiendra compte",
+            }))
+        }
+        Err(erreur) => HttpResponse::InternalServerError().json(json!({
+            "status": "error",
+            "message": erreur.to_string(),
+        })),
+    }
+}
+
+/// Signalements EN ATTENTE contre ce compte — source de la section
+/// « vous etes signale » dans le centre de notifications chat.
+pub fn signalements_contre(uq: &str) -> Vec<serde_json::Value> {
+    let Ok(conn) = ouvrir() else { return Vec::new() };
+    let mut stmt = match conn.prepare(
+        "SELECT id, reporter_uq, motif, description, created_at, reponse
+         FROM chat_reports
+         WHERE target_uq = ?1 AND statut = 'en_attente'
+         ORDER BY created_at DESC LIMIT 20",
+    ) {
+        Ok(s) => s,
+        Err(_) => return Vec::new(),
+    };
+    let cible = normaliser(uq);
+    let rows = stmt.query_map(params![cible], |row| {
+        Ok(json!({
+            "type": "signalement",
+            "id": row.get::<_, i64>(0)?,
+            "reporter_uq": row.get::<_, String>(1)?,
+            "pseudo": crate::uq_public_alias::get_public_identity(
+                &row.get::<_, String>(1)?
+            ).0,
+            "motif": row.get::<_, String>(2)?,
+            "description": row.get::<_, String>(3)?,
+            "created_at": row.get::<_, i64>(4)?,
+            "a_conteste": !row.get::<_, String>(5)?.trim().is_empty(),
+        }))
+    });
+    match rows {
+        Ok(iter) => iter.filter_map(|r| r.ok()).collect(),
+        Err(_) => Vec::new(),
     }
 }
 
