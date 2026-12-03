@@ -293,10 +293,11 @@ pub async fn relation(req: HttpRequest, query: web::Query<std::collections::Hash
     let d = db();
     let (can, rel) = peut_discuter(&d, me, &peer);
     let km = distance_entre(&d, me, &peer);
-    /* « aucun_lien » = inconnu : l'envoi reste possible sous quota
-     * (5 msg/24h, verifie dans send) — le champ de saisie doit donc
-     * rester affiche. Seules les invitations en attente bloquent. */
-    let can_ui = can || rel == "aucun_lien";
+    /* « aucun_lien » = inconnu et « invitation_envoyee » = invitation
+     * qui traine : l'envoi reste possible sous quota (5 msg/24h,
+     * verifie dans send) — le champ de saisie doit rester affiche.
+     * Seule une invitation recue bloque (a traiter d'abord). */
+    let can_ui = can || rel == "aucun_lien" || rel == "invitation_envoyee";
     HttpResponse::Ok().json(json!({
         "status": "success",
         "me": claims.sub,
@@ -896,7 +897,11 @@ pub async fn send(req: HttpRequest, body: web::Json<serde_json::Value>) -> HttpR
     // quota. Sinon, l'expediteur « inconnu » est limite — anti-spam.
     let d = db();
     let (can, rel) = peut_discuter(&d, &sender, &recipient);
-    if !can && rel != "aucun_lien" {
+    /* Seule une invitation RECUE bloque l'envoi (il faut d'abord repondre).
+     * « invitation_envoyee » et « aucun_lien » passent sous le quota
+     * « inconnu » : l'invitation qui traine ne doit pas empecher
+     * d'ecrire — elle reste en attente en parallele. */
+    if !can && rel != "aucun_lien" && rel != "invitation_envoyee" {
         let code = if rel == "invitation_envoyee" { "INVITE_PENDING" } else { "INVITE_REQUIRED" };
         return HttpResponse::Forbidden().json(json!({
             "status": "error",
