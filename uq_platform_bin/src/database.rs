@@ -1150,7 +1150,7 @@ impl Database {
         image: Option<&str>,
         ephemere: bool,
     ) -> String {
-        self.send_message_complet(sender, recipient, content, image, None, ephemere)
+        self.send_message_complet(sender, recipient, content, image, None, ephemere, None)
     }
 
     /// Envoi complet : texte + photo + message vocal (data URL audio).
@@ -1164,6 +1164,7 @@ impl Database {
         image: Option<&str>,
         audio: Option<&str>,
         ephemere: bool,
+        ttl_secs: Option<i64>,
     ) -> String {
         self.purger_messages_expires();
         let id = format!(
@@ -1180,7 +1181,9 @@ impl Database {
             audio: audio.map(|value| value.to_string()),
             delivered: false,
             timestamp: maintenant,
-            expires_at: ephemere.then_some(maintenant + MESSAGE_TTL_SECS),
+            expires_at: ttl_secs
+                .map(|s| maintenant + s)
+                .or(ephemere.then_some(maintenant + MESSAGE_TTL_SECS)),
         };
         {
             let mut data = self.data.lock().unwrap();

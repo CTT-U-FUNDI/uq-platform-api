@@ -207,6 +207,17 @@ pub async fn accept(req: HttpRequest, body: web::Json<serde_json::Value>) -> Htt
         params![demandeur, destinataire],
     );
 
+    // 5. Amitie = MUTUELLE : le destinataire suit aussi le demandeur.
+    // Sans ce sens inverse, « est_ami » (chat illimite) resterait faux.
+    let now = chrono::Utc::now().timestamp();
+    let _ = conn.execute(
+        "INSERT INTO followers (uq_follower, uq_followed, created_at, status, amount_usd, expires_at, paid_by)
+         VALUES (?1, ?2, ?3, 'accepted', 0.0, 0, 'offert')
+         ON CONFLICT(uq_follower, uq_followed) DO UPDATE SET
+            status = 'accepted', amount_usd = 0.0, expires_at = 0",
+        params![destinataire, demandeur, now],
+    );
+
     HttpResponse::Ok().json(json!({
         "status": "success",
         "message": "Amitie acceptee. 1 USD transfere."

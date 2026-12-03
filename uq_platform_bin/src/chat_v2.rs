@@ -22,6 +22,11 @@ const MAX_AUDIO: usize = 3_000_000; // ~2 Mo de data URL (~2-3 min de voix)
  * vers un meme pair. Les amis n'ont aucune limite. */
 const QUOTA_INCONNU: i64 = 5;
 const QUOTA_FENETRE_S: i64 = 86_400; // 24 h
+/* Geolocalisation : au-dela de LOIN_KM, pas d'invitation — la discussion
+ * reste cote serveur et purge automatiquement. En dessous, l'invitation
+ * est simple : acceptee = limites levees. */
+const LOIN_KM: f64 = 2000.0;
+const TTL_LOIN_S: i64 = 7 * 86_400; // 7 jours cote serveur pour les loints
 
 fn db() -> std::sync::Arc<Database> {
     Database::shared("uq_platform_db.json")
@@ -142,6 +147,36 @@ fn est_contact_manuel(uq: &str, peer: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// Position actuelle d'un membre (table positions_actuelles, sync GPS).
+fn position_uq(d: &Database, uq: &str) -> Option<(f64, f64)> {
+    d.conn()
+        .ok()?
+        .query_row(
+            "SELECT latitude, longitude FROM positions_actuelles WHERE uq = ?1",
+            rusqlite::params![uq],
+            |r| Ok((r.get::<_, f64>(0)?, r.get::<_, f64>(1)?)),
+        )
+        .ok()
+}
+
+/// Distance orthodromique en km (haversine).
+fn distance_km(a: (f64, f64), b: (f64, f64)) -> f64 {
+    let (lat1, lon1) = (a.0.to_radians(), a.1.to_radians());
+    let (lat2, lon2) = (b.0.to_radians(), b.1.to_radians());
+    let dlat = lat2 - lat1;
+    let dlon = lon2 - lon1;
+    let h = (dlat / 2.0).sin().powi(2) + lat1.cos() * lat2.cos() * (dlon / 2.0).sin().powi(2);
+    2.0 * 6_371.0 * h.sqrt().asin()
+}
+
+/// Distance entre deux membres ; None si l'un des deux n'a pas de position.
+fn distance_entre(d: &Database, a: &str, b: &str) -> Option<f64> {
+    match (position_uq(d, a), position_uq(d, b)) {
+        (Some(pa), Some(pb)) => Some(distance_km(pa, pb)),
+        _ => None,
+    }
+}
+
 /// Lien fort = amitie OU contact manuel OU invitation acceptee (dans un sens).
 /// Seul un lien fort leve le quota « inconnu » et ouvre les categories.
 fn lien_fort(d: &Database, a: &str, b: &str) -> bool {
@@ -257,6 +292,7 @@ pub async fn relation(req: HttpRequest, query: web::Query<std::collections::Hash
     };
     let d = db();
     let (can, rel) = peut_discuter(&d, me, &peer);
+    let km = distance_entre(&d, me, &peer);
     HttpResponse::Ok().json(json!({
         "status": "success",
         "me": claims.sub,
@@ -265,6 +301,9 @@ pub async fn relation(req: HttpRequest, query: web::Query<std::collections::Hash
         "relation": rel,
         "invitation_envoyee": rel == "invitation_envoyee",
         "invitation_recue": rel == "invitation recue",
+        "distance_km": km.map(|v| v.round() as i64),
+        "tres_loin": km.map(|v| v > LOIN_KM).unwrap_or(false),
+        "lien_fort": lien_fort(&d, me, &peer),
     }))
 }
 
@@ -290,6 +329,19 @@ pub async fn invite(req: HttpRequest, body: web::Json<serde_json::Value>) -> Htt
     let (can, rel) = peut_discuter(&d, &from, &to);
     if can {
         return HttpResponse::Ok().json(json!({"status":"success","deja_lie": true, "relation": rel}));
+    }
+    /* Au-dela de 2000 km, pas d'invitation : la discussion resterait
+     * « serveur seul » et purgee — le reseau a 1 USD est le seul
+     * deblocage. Position inconnue = on ne bloque pas (pas de preuve). */
+    if let Some(km) = distance_entre(&d, &from, &to) {
+        if km > LOIN_KM {
+            return HttpResponse::Forbidden().json(json!({
+                "status": "error",
+                "code": "TOO_FAR",
+                "distance_km": km.round() as i64,
+                "message": "Invitation impossible a plus de 2000 km — ajoutez ce membre au reseau (1 USD) pour debloquer la discussion."
+            }));
+        }
     }
     ensure_invites(&d);
     if let Ok(c) = d.conn() {
@@ -490,24 +542,40 @@ pub async fn notifs(req: HttpRequest, query: web::Query<std::collections::HashMa
     let d = db();
     ensure_invites(&d);
 
-    // Invitations reçues en attente (avec pseudo de l'expediteur)
+    // Invitations recus en attente (avec pseudo de l'expediteur)
     let mut invitations = Vec::new();
+    // Invitations que J'AI envoyees et qui ont ete refusees : le
+    // demandeur doit pouvoir proposer l'ajout au reseau (1 USD).
+    let mut refusees = Vec::new();
     if let Ok(c) = d.conn() {
         if let Ok(mut stmt) = c.prepare(
-            "SELECT from_uq, created_at FROM chat_invites
-             WHERE to_uq = ?1 AND status = 'pending' ORDER BY created_at DESC",
+            "SELECT from_uq, to_uq, created_at, responded_at, status FROM chat_invites
+             WHERE (to_uq = ?1 AND status = 'pending')
+                OR (from_uq = ?1 AND status = 'declined')
+             ORDER BY created_at DESC",
         ) {
             if let Ok(mut rows) = stmt.query(rusqlite::params![uq]) {
                 while let Ok(Some(row)) = rows.next() {
                     let from: String = row.get(0).unwrap_or_default();
-                    let ts: i64 = row.get(1).unwrap_or(0);
+                    let to: String = row.get(1).unwrap_or_default();
+                    let ts: i64 = row.get(2).unwrap_or(0);
+                    let status: String = row.get(4).unwrap_or_default();
                     let (pseudo, _nom) = crate::uq_public_alias::get_public_identity(&from);
-                    invitations.push(json!({
-                        "type": "invitation",
-                        "from": from,
-                        "pseudo": pseudo,
-                        "created_at": ts,
-                    }));
+                    if status == "declined" {
+                        refusees.push(json!({
+                            "type": "invitation_refusee",
+                            "peer": to,
+                            "pseudo": crate::uq_public_alias::get_public_identity(&to).0,
+                            "created_at": ts,
+                        }));
+                    } else {
+                        invitations.push(json!({
+                            "type": "invitation",
+                            "from": from,
+                            "pseudo": pseudo,
+                            "created_at": ts,
+                        }));
+                    }
                 }
             }
         }
@@ -533,6 +601,7 @@ pub async fn notifs(req: HttpRequest, query: web::Query<std::collections::HashMa
         "status": "success",
         "uq": uq,
         "invitations": invitations,
+        "invitations_refusees": refusees,
         "messages_non_lus": messages_non_lus,
         "total_invitations": invitations.len(),
         "total_non_lus": total_non_lus,
@@ -791,7 +860,8 @@ pub async fn send(req: HttpRequest, body: web::Json<serde_json::Value>) -> HttpR
         }));
     }
     // « aucun_lien » ou simple historique sans lien fort : quota « inconnu ».
-    if !lien_fort(&d, &sender, &recipient) {
+    let fort = lien_fort(&d, &sender, &recipient);
+    if !fort {
         let depuis = now_ts() - QUOTA_FENETRE_S;
         let envoyes = d
             .conn()
@@ -817,10 +887,18 @@ pub async fn send(req: HttpRequest, body: web::Json<serde_json::Value>) -> HttpR
 
     // Le pair devient contact du destinateur a la reception du premier
     // message (miroir de la regle v1 : l'expediteur non, le fil oui).
+    /* Discussions « lointaines » sans lien fort : le message vit cote
+     * serveur puis purge automatiquement (7 j) — sauf si le reseau a
+     * 1 USD establish un lien. */
+    let tres_loin = !fort
+        && distance_entre(&d, &sender, &recipient)
+            .map(|km| km > LOIN_KM)
+            .unwrap_or(false);
     let ephemere = crate::chat_contacts::conversation_ephemere(&sender, &recipient);
     let message_id = db().send_message_complet(
         &sender, &recipient, &content,
         image.as_deref(), audio.as_deref(), ephemere,
+        if tres_loin { Some(TTL_LOIN_S) } else { None },
     );
     // Contact automatique (non manuel) : ne cree pas de « lien fort ».
     crate::chat_contacts::ajouter_contact(&recipient, &sender, None, None, false);
