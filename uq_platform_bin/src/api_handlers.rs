@@ -3925,8 +3925,8 @@ pub async fn chat_send(
     // Une conversation ajoute l'interlocuteur aux contacts, sauf suppression volontaire.
     let item_id = body.get("zando_item_id").and_then(|v| v.as_str());
     let item_titre = body.get("zando_item_title").and_then(|v| v.as_str());
-    crate::chat_contacts::ajouter_contact(sender, &recipient, item_id, item_titre);
-    crate::chat_contacts::ajouter_contact(&recipient, sender, item_id, item_titre);
+    crate::chat_contacts::ajouter_contact(sender, &recipient, item_id, item_titre, false);
+    crate::chat_contacts::ajouter_contact(&recipient, sender, item_id, item_titre, false);
     let id = db.send_message_avec_image(
         sender,
         &recipient,
@@ -3980,7 +3980,7 @@ pub async fn chat_messages(
     // Ouvrir la discussion vaut premiere conversation : l'interlocuteur rejoint
     // la liste de contacts du lecteur (jamais ressuscite s'il a ete supprime).
     // Le destinataire n'est ajoute qu'au premier message envoye.
-    crate::chat_contacts::ajouter_contact(me, &peer, None, None);
+    crate::chat_contacts::ajouter_contact(me, &peer, None, None, false);
     // Lecture = accuse de lecture : l'expediteur voit ses messages comme lus.
     let lus = db.marquer_lus(me, &peer);
     let messages = db.get_messages_between(me, &peer);

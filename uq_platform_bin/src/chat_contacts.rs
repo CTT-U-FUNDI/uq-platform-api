@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS chat_contacts (
     locked INTEGER NOT NULL DEFAULT 0,
     zando_item_id TEXT,
     zando_item_title TEXT,
-    categorie TEXT NOT NULL DEFAULT 'prive'
+    categorie TEXT NOT NULL DEFAULT 'prive',
+    manuel INTEGER NOT NULL DEFAULT 0
 );
 ";
 
@@ -84,6 +85,12 @@ fn ouvrir(uq: &str) -> Result<Connection, String> {
         "categorie",
         "TEXT NOT NULL DEFAULT 'prive'",
     );
+    crate::database::Database::ajouter_colonne_si_absente(
+        &conn,
+        "chat_contacts",
+        "manuel",
+        "INTEGER NOT NULL DEFAULT 0",
+    );
     Ok(conn)
 }
 
@@ -98,6 +105,7 @@ fn ligne_vers_json(row: &rusqlite::Row) -> rusqlite::Result<Value> {
     let zando_item_title: Option<String> = row.get(7)?;
     let ephemere: i64 = row.get(8)?;
     let categorie: String = row.get(9)?;
+    let manuel: i64 = row.get(10)?;
     Ok(json!({
         "peer_id": peer_id,
         "added_at": added_at,
@@ -109,31 +117,38 @@ fn ligne_vers_json(row: &rusqlite::Row) -> rusqlite::Result<Value> {
         "zando_item_title": zando_item_title,
         "ephemere": ephemere != 0,
         "categorie": categorie,
+        "manuel": manuel != 0,
     }))
 }
 
 const COLONNES: &str =
-    "peer_id, added_at, deleted, blocked, muted, locked, zando_item_id, zando_item_title, ephemere, categorie";
+    "peer_id, added_at, deleted, blocked, muted, locked, zando_item_id, zando_item_title, ephemere, categorie, manuel";
 
 /// Ajoute l'interlocuteur s'il n'existe pas encore, sans jamais toucher au
 /// marqueur de suppression. Un element Zando fourni met a jour le lien de la
 /// conversation (le dernier element contacte gagne).
-pub fn ajouter_contact(uq: &str, peer: &str, item_id: Option<&str>, item_titre: Option<&str>) {
+/// `manuel` distingue un contact choisi par l'utilisateur (ajout explicite,
+/// acceptation d'invitation, rangement dans une vraie categorie) d'un contact
+/// cree automatiquement a la reception d'un message. Seul le contact manuel
+/// compte comme « lien fort » pour le quota des inconnus.
+pub fn ajouter_contact(uq: &str, peer: &str, item_id: Option<&str>, item_titre: Option<&str>, manuel: bool) {
     if !uq_valide(uq) || !uq_valide(peer) || uq.trim().eq_ignore_ascii_case(peer.trim()) {
         return;
     }
     let Ok(conn) = ouvrir(uq) else { return };
     let result = conn.execute(
-        "INSERT INTO chat_contacts (peer_id, added_at, zando_item_id, zando_item_title)
-         VALUES (?1, ?2, ?3, ?4)
+        "INSERT INTO chat_contacts (peer_id, added_at, zando_item_id, zando_item_title, manuel)
+         VALUES (?1, ?2, ?3, ?4, ?5)
          ON CONFLICT(peer_id) DO UPDATE SET
             zando_item_id = COALESCE(excluded.zando_item_id, chat_contacts.zando_item_id),
-            zando_item_title = COALESCE(excluded.zando_item_title, chat_contacts.zando_item_title)",
+            zando_item_title = COALESCE(excluded.zando_item_title, chat_contacts.zando_item_title),
+            manuel = MAX(chat_contacts.manuel, excluded.manuel)",
         params![
             peer.trim().to_uppercase(),
             chrono::Utc::now().timestamp(),
             item_id,
-            item_titre
+            item_titre,
+            manuel as i64
         ],
     );
     if let Err(error) = result {
@@ -218,13 +233,20 @@ pub fn regler(
     let categorie = categorie
         .map(|c| c.trim().to_lowercase())
         .filter(|c| categorie_valide(c));
+    /* Ranger un contact dans une vraie categorie (famille, eglise, amis...)
+     * est un geste de confiance explicite : le contact devient « manuel ». */
+    let categorie_confiance = categorie
+        .as_deref()
+        .map(|c| !matches!(c, "prive" | "inconnue" | "autre"))
+        .unwrap_or(false);
     conn.execute(
         "UPDATE chat_contacts SET
             blocked = COALESCE(?2, blocked),
             muted = COALESCE(?3, muted),
             locked = COALESCE(?4, locked),
             ephemere = COALESCE(?5, ephemere),
-            categorie = COALESCE(?6, categorie)
+            categorie = COALESCE(?6, categorie),
+            manuel = MAX(manuel, ?7)
          WHERE peer_id = ?1",
         params![
             peer_id,
@@ -233,6 +255,7 @@ pub fn regler(
             locked.map(|value| value as i64),
             ephemere.map(|value| value as i64),
             categorie,
+            categorie_confiance as i64,
         ],
     )
     .map_err(|e| e.to_string())?;
@@ -307,7 +330,8 @@ pub async fn chat_contact_update(req: HttpRequest, body: web::Json<Value>) -> Ht
         "delete" => supprimer_contact(&uq, &peer),
         "restore" => restaurer_contact(&uq, &peer),
         _ => {
-            ajouter_contact(&uq, &peer, item_id, item_titre);
+            // Ajout explicite via l'API contacts : contact « manuel ».
+            ajouter_contact(&uq, &peer, item_id, item_titre, true);
             Ok(())
         }
     };

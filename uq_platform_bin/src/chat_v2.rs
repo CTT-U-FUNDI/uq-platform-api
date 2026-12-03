@@ -17,6 +17,11 @@ use crate::database::Database;
 const MAX_TEXTE: usize = 4000;
 const MAX_IMAGE: usize = 900_000; // ~650 Ko de data URL
 const MAX_AUDIO: usize = 3_000_000; // ~2 Mo de data URL (~2-3 min de voix)
+/* Quota « inconnu » : sans amitie, contact manuel ou invitation acceptee,
+ * un expediteur est limite a QUOTA_INCONNU messages par QUOTA_FENETRE_S
+ * vers un meme pair. Les amis n'ont aucune limite. */
+const QUOTA_INCONNU: i64 = 5;
+const QUOTA_FENETRE_S: i64 = 86_400; // 24 h
 
 fn db() -> std::sync::Arc<Database> {
     Database::shared("uq_platform_db.json")
@@ -95,6 +100,58 @@ fn historique_existe(d: &Database, a: &str, b: &str) -> bool {
     }
 }
 
+/// Amitie = suivi accepte DANS LES DEUX SENS (followers.status = 'accepted').
+/// C'est la relation qui ouvre le chat et les categories sans limite.
+fn est_ami(d: &Database, a: &str, b: &str) -> bool {
+    if let Ok(c) = d.conn() {
+        c.query_row(
+            "SELECT EXISTS(
+                SELECT 1 FROM followers
+                WHERE uq_follower = ?1 AND uq_followed = ?2 AND status = 'accepted'
+             ) AND EXISTS(
+                SELECT 1 FROM followers
+                WHERE uq_follower = ?2 AND uq_followed = ?1 AND status = 'accepted'
+             )",
+            rusqlite::params![a, b],
+            |r| r.get::<_, bool>(0),
+        )
+        .unwrap_or(false)
+    } else {
+        false
+    }
+}
+
+/// Contact « manuel » = ajoute explicitement, range dans une vraie
+/// categorie, ou issu d'une invitation acceptee. Les contacts crees
+/// automatiquement par un message ne comptent pas.
+fn est_contact_manuel(uq: &str, peer: &str) -> bool {
+    crate::chat_contacts::contact(uq, peer)
+        .map(|c| {
+            if c.get("deleted").and_then(|v| v.as_bool()).unwrap_or(false) {
+                return false;
+            }
+            if c.get("manuel").and_then(|v| v.as_bool()).unwrap_or(false) {
+                return true;
+            }
+            matches!(
+                c.get("categorie").and_then(|v| v.as_str()).unwrap_or("prive"),
+                "famille" | "eglise" | "amis" | "clients" | "collegues" | "business"
+                    | "ecole" | "association" | "voisinage"
+            )
+        })
+        .unwrap_or(false)
+}
+
+/// Lien fort = amitie OU contact manuel OU invitation acceptee (dans un sens).
+/// Seul un lien fort leve le quota « inconnu » et ouvre les categories.
+fn lien_fort(d: &Database, a: &str, b: &str) -> bool {
+    est_ami(d, a, b)
+        || est_contact_manuel(a, b)
+        || est_contact_manuel(b, a)
+        || statut_invite(d, a, b) == "accepted"
+        || statut_invite(d, b, a) == "accepted"
+}
+
 /// Contact non supprime dans le carnet de `uq` vers `peer`.
 fn est_contact(uq: &str, peer: &str) -> bool {
     crate::chat_contacts::contact(uq, peer)
@@ -120,6 +177,9 @@ fn statut_invite(d: &Database, from: &str, to: &str) -> String {
 /// La discussion est-elle permise ?
 /// historique OU contact dans un sens OU invitation acceptee dans un sens.
 fn peut_discuter(d: &Database, a: &str, b: &str) -> (bool, &'static str) {
+    if est_ami(d, a, b) {
+        return (true, "ami");
+    }
     if historique_existe(d, a, b) {
         return (true, "historique");
     }
@@ -279,8 +339,8 @@ pub async fn invite_respond(req: HttpRequest, body: web::Json<serde_json::Value>
     }
     if accept {
         // Les deux deviennent contacts : la discussion s'ouvre.
-        crate::chat_contacts::ajouter_contact(uq, from, None, None);
-        crate::chat_contacts::ajouter_contact(from, uq, None, None);
+        crate::chat_contacts::ajouter_contact(uq, from, None, None, true);
+        crate::chat_contacts::ajouter_contact(from, uq, None, None, true);
     } else {
         // Refus : la conversation est rangee dans « inconnue » des deux
         // cotes — elle n'apparait que si on la cherche explicitement.
@@ -711,11 +771,11 @@ pub async fn send(req: HttpRequest, body: web::Json<serde_json::Value>) -> HttpR
         }));
     }
 
-    // Invitation obligatoire : on ne peut ecrire qu'a un contact, a un
-    // ancien correspondant, ou a quelqu'un qui a accepte notre invitation.
+    // Lien fort (amitie, contact manuel, invitation acceptee) : pas de
+    // quota. Sinon, l'expediteur « inconnu » est limite — anti-spam.
     let d = db();
     let (can, rel) = peut_discuter(&d, &sender, &recipient);
-    if !can {
+    if !can && rel != "aucun_lien" {
         let code = if rel == "invitation_envoyee" { "INVITE_PENDING" } else { "INVITE_REQUIRED" };
         return HttpResponse::Forbidden().json(json!({
             "status": "error",
@@ -730,6 +790,30 @@ pub async fn send(req: HttpRequest, body: web::Json<serde_json::Value>) -> HttpR
             }
         }));
     }
+    // « aucun_lien » ou simple historique sans lien fort : quota « inconnu ».
+    if !lien_fort(&d, &sender, &recipient) {
+        let depuis = now_ts() - QUOTA_FENETRE_S;
+        let envoyes = d
+            .conn()
+            .ok()
+            .and_then(|c| {
+                c.query_row(
+                    "SELECT COUNT(1) FROM chat_messages
+                     WHERE sender = ?1 AND recipient = ?2 AND timestamp > ?3",
+                    rusqlite::params![sender, recipient, depuis],
+                    |r| r.get::<_, i64>(0),
+                )
+                .ok()
+            })
+            .unwrap_or(0);
+        if envoyes >= QUOTA_INCONNU {
+            return HttpResponse::Forbidden().json(json!({
+                "status": "error",
+                "code": "QUOTA_INCONNU",
+                "message": "Limite atteinte : les membres non-amis sont limites a 5 messages par jour. Envoyez une demande d'amitie pour continuer."
+            }));
+        }
+    }
 
     // Le pair devient contact du destinateur a la reception du premier
     // message (miroir de la regle v1 : l'expediteur non, le fil oui).
@@ -738,8 +822,9 @@ pub async fn send(req: HttpRequest, body: web::Json<serde_json::Value>) -> HttpR
         &sender, &recipient, &content,
         image.as_deref(), audio.as_deref(), ephemere,
     );
-    crate::chat_contacts::ajouter_contact(&recipient, &sender, None, None);
-    crate::chat_contacts::ajouter_contact(&sender, &recipient, None, None);
+    // Contact automatique (non manuel) : ne cree pas de « lien fort ».
+    crate::chat_contacts::ajouter_contact(&recipient, &sender, None, None, false);
+    crate::chat_contacts::ajouter_contact(&sender, &recipient, None, None, false);
 
     HttpResponse::Ok().json(json!({
         "status": "success",
