@@ -1811,6 +1811,10 @@ pub fn configure_routes(cfg: &mut web::ServiceConfig) {
             web::get().to(crate::chat_v2::requests),
         )
         .route(
+            "/api/chat/v2/known",
+            web::get().to(crate::chat_v2::known),
+        )
+        .route(
             "/api/chat/v2/notifs",
             web::get().to(crate::chat_v2::notifs),
         )

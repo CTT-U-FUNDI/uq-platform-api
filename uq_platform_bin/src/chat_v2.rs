@@ -281,6 +281,82 @@ pub async fn requests(req: HttpRequest, query: web::Query<std::collections::Hash
     }))
 }
 
+/// GET /api/chat/v2/known?uq=
+/// Contacts reels : amis et abonnes (table followers, statut actif).
+/// Renvoie pseudo/display/photo — le frontend n'affiche JAMAIS le
+/// numero UQ en clair, seulement le pseudo public.
+pub async fn known(req: HttpRequest, query: web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let uq = query.get("uq").cloned().unwrap_or_default();
+    let uq = uq.trim();
+    if uq.is_empty() {
+        return HttpResponse::BadRequest().json(json!({"status":"error","message":"parametre uq requis"}));
+    }
+    if let Err(r) = auth_soi_ou_owner(&req, uq) {
+        return r;
+    }
+    let d = db();
+    let mut pairs: Vec<String> = Vec::new();
+    if let Ok(c) = d.conn() {
+        // Amis dans les deux sens : je suis follower OU followé.
+        // Exclus : pending/rejected/expired (demandes en cours).
+        let mut stmt = match c.prepare(
+            "SELECT uq_followed FROM followers
+             WHERE uq_follower = ?1
+               AND COALESCE(status,'accepted') NOT IN ('pending','rejected','expired')
+             UNION
+             SELECT uq_follower FROM followers
+             WHERE uq_followed = ?1
+               AND COALESCE(status,'accepted') NOT IN ('pending','rejected','expired')",
+        ) {
+            Ok(s) => s,
+            Err(e) => {
+                return HttpResponse::InternalServerError().json(json!({
+                    "status":"error","message":e.to_string()
+                }))
+            }
+        };
+        {
+            let rows_res = stmt.query(rusqlite::params![uq]);
+            if let Ok(mut rows) = rows_res {
+                while let Ok(Some(row)) = rows.next() {
+                    let p: String = row.get(0).unwrap_or_default();
+                    if !p.is_empty() && !p.eq_ignore_ascii_case(uq) {
+                        pairs.push(p);
+                    }
+                }
+            }
+        }
+    }
+    pairs.sort();
+    pairs.dedup();
+
+    let index = crate::uq_index::UqIndex::shared("uq_index.db");
+    let mut membres = Vec::new();
+    for peer in pairs.into_iter().take(200) {
+        let (pseudo, nom) = crate::uq_public_alias::get_public_identity(&peer);
+        let mut m = json!({
+            "uq": peer,
+            "pseudo": pseudo,
+            "display": if nom.is_empty() { pseudo.clone() } else { nom },
+            "photo": "",
+            "en_ligne": crate::chat_reseau::actif(&peer),
+        });
+        if let Some((_, photo)) = index.pseudo_and_photo(&peer) {
+            if !photo.is_empty() { m["photo"] = json!(photo); }
+        }
+        let (can, rel) = peut_discuter(&d, uq, &peer);
+        m["can_chat"] = json!(can);
+        m["relation"] = json!(rel);
+        membres.push(m);
+    }
+    HttpResponse::Ok().json(json!({
+        "status": "success",
+        "uq": uq,
+        "membres": membres,
+        "total": membres.len(),
+    }))
+}
+
 /// GET /api/chat/v2/notifs?uq=
 /// Centre de notifications chat : invitations reçues, non-lus, demandes.
 pub async fn notifs(req: HttpRequest, query: web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {

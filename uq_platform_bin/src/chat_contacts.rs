@@ -28,8 +28,8 @@ CREATE TABLE IF NOT EXISTS chat_contacts (
 /// compartiment par defaut : les discussions privees ne se melangent jamais
 /// avec les categories (eglise, famille, business...).
 pub const CATEGORIES: &[&str] = &[
-    "prive", "famille", "eglise", "amis", "collegues", "business", "ecole",
-    "association", "voisinage", "autre",
+    "prive", "famille", "eglise", "amis", "clients", "collegues", "business",
+    "ecole", "association", "voisinage", "autre",
 ];
 
 fn categorie_valide(c: &str) -> bool {
