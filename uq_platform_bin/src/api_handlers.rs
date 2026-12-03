@@ -10044,6 +10044,8 @@ pub async fn account_preferences_get(req: HttpRequest, path: web::Path<String>) 
             "privacy_marital_status": preference("privacy_marital_status", "private"),
             "privacy_mobile_money_number": preference("privacy_mobile_money_number", "private"),
             "privacy_trading_currency": preference("privacy_trading_currency", "private"),
+            "search_visibility": preference("search_visibility", "all"),
+            "search_exceptions": preference("search_exceptions", ""),
             "notify_chat": preference("notify_chat", "true"),
             "notify_wallet": preference("notify_wallet", "true"),
             "notify_trading": preference("notify_trading", "true"),
@@ -10222,6 +10224,46 @@ pub async fn account_preferences_set(
             }
             updated.push(format!("{}={}", key, value));
         }
+    }
+
+    // Visibilite dans la recherche + exceptions (CSV de UQ).
+    if let Some(mode) = body.get("search_visibility").and_then(|v| v.as_str()) {
+        if !["all", "none", "friends", "all_except", "friends_except"].contains(&mode) {
+            return HttpResponse::BadRequest().json(json!({
+                "status": "error",
+                "message": "Visibilité recherche invalide"
+            }));
+        }
+        if let Err(e) = conn.execute(
+            "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('search_visibility', ?1, ?2)",
+            rusqlite::params![mode, now],
+        ) {
+            return HttpResponse::InternalServerError().json(json!({
+                "status": "error",
+                "message": format!("Impossible d'enregistrer la visibilité recherche: {}", e)
+            }));
+        }
+        updated.push(format!("search_visibility={}", mode));
+    }
+
+    if let Some(exceptions) = body.get("search_exceptions").and_then(|v| v.as_str()) {
+        // CSV de numeros UQ — on ne garde que les jetons ressemblant a un UQ.
+        let clean: Vec<&str> = exceptions
+            .split(',')
+            .map(|e| e.trim())
+            .filter(|e| crate::auth_guard::ressemble_a_un_uq(e))
+            .collect();
+        let csv = clean.join(",");
+        if let Err(e) = conn.execute(
+            "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('search_exceptions', ?1, ?2)",
+            rusqlite::params![csv, now],
+        ) {
+            return HttpResponse::InternalServerError().json(json!({
+                "status": "error",
+                "message": format!("Impossible d'enregistrer les exceptions: {}", e)
+            }));
+        }
+        updated.push("search_exceptions".to_string());
     }
 
     for key in [

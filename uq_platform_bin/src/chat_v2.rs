@@ -725,10 +725,14 @@ pub async fn directory(req: HttpRequest, query: web::Query<std::collections::Has
     let limite = query.get("limite").and_then(|v| v.parse::<i64>().ok()).unwrap_or(30);
 
     let index = crate::uq_index::UqIndex::shared("uq_index.db");
+    let d = db();
     let mut membres = Vec::new();
     for row in index.search_pseudos(q, limite.clamp(1, 50)) {
         let uq = row.get("uq_number").and_then(|v| v.as_str()).unwrap_or("").to_string();
         if uq.is_empty() || uq.eq_ignore_ascii_case(&claims.sub) {
+            continue;
+        }
+        if !visible_dans_recherche(&d, &uq, &claims.sub) {
             continue;
         }
         let photo_idx = row.get("photo_url").and_then(|v| v.as_str()).unwrap_or("");
@@ -757,6 +761,41 @@ pub async fn directory(req: HttpRequest, query: web::Query<std::collections::Has
         "membres": membres,
         "total": membres.len(),
     }))
+}
+
+/// Visibilite dans la recherche : le reglage `search_visibility` du compte
+/// CIBLE s'applique au spectateur. Modes : all | none | friends |
+/// all_except | friends_except (exceptions = CSV de UQ dans
+/// `search_exceptions`). Defaut : visible par tous.
+fn visible_dans_recherche(d: &Database, cible: &str, viewer: &str) -> bool {
+    let db_path = format!(
+        "data/users/{}.db",
+        cible.replace("-", "_").to_lowercase()
+    );
+    let Ok(conn) = rusqlite::Connection::open(&db_path) else {
+        return true;
+    };
+    let lire = |key: &str| -> String {
+        conn.query_row(
+            "SELECT value FROM settings WHERE key = ?1",
+            rusqlite::params![key],
+            |r| r.get::<_, String>(0),
+        )
+        .unwrap_or_default()
+    };
+    let mode = lire("search_visibility");
+    let mode = if mode.trim().is_empty() { "all" } else { mode.trim() };
+    let exceptions = lire("search_exceptions");
+    let sauf = exceptions
+        .split(',')
+        .any(|e| !e.trim().is_empty() && e.trim().eq_ignore_ascii_case(viewer));
+    match mode {
+        "none" => false,
+        "friends" => est_ami(d, cible, viewer),
+        "all_except" => !sauf,
+        "friends_except" => est_ami(d, cible, viewer) && !sauf,
+        _ => true,
+    }
 }
 
 /// POST /api/chat/v2/send
