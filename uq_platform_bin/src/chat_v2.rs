@@ -722,6 +722,13 @@ pub async fn thread(req: HttpRequest, path: web::Path<String>, query: web::Query
     crate::chat_reseau::signaler(&claims.sub);
     let lus = db().marquer_lus(me, &peer);
     let messages = db().get_messages_between(me, &peer);
+    // Relais pur : une fois le fil livre a l'appareil, le serveur
+    // oublie les messages recus — ils vivent en local desormais.
+    // (Uniquement pour le titulaire du JWT : un owner qui consulte
+    // le fil de quelqu'un d'autre ne doit rien purger.)
+    if me.eq_ignore_ascii_case(&claims.sub) {
+        db().purge_recus(me, &peer);
+    }
     HttpResponse::Ok().json(json!({
         "status": "success",
         "peer": peer,

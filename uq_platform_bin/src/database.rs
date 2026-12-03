@@ -1342,6 +1342,30 @@ impl Database {
         modifies
     }
 
+    /// Supprime les messages REÇUS d'un pair apres envoi du fil : ils
+    /// vivent desormais sur l'appareil du destinataire — le serveur ne
+    /// conserve pas l'historique (relais uniquement). Les messages
+    /// envoyés par `lecteur` restent jusqu'au fetch du destinataire.
+    pub fn purge_recus(&self, lecteur: &str, pair: &str) -> usize {
+        let supprimes = {
+            let mut data = self.data.lock().unwrap();
+            let avant = data.messages.len();
+            data.messages
+                .retain(|m| !(m.recipient == lecteur && m.sender == pair));
+            avant - data.messages.len()
+        };
+        if supprimes > 0 {
+            self.save();
+            if let Ok(conn) = self.sqlite_pool.get() {
+                let _ = conn.execute(
+                    "DELETE FROM chat_messages WHERE recipient = ?1 AND sender = ?2",
+                    rusqlite::params![lecteur, pair],
+                );
+            }
+        }
+        supprimes
+    }
+
     /// Messages entre deux utilisateurs (ordre chronologique)
     pub fn get_messages_between(&self, user_a: &str, user_b: &str) -> Vec<Message> {
         self.purger_messages_expires();
