@@ -293,11 +293,16 @@ pub async fn relation(req: HttpRequest, query: web::Query<std::collections::Hash
     let d = db();
     let (can, rel) = peut_discuter(&d, me, &peer);
     let km = distance_entre(&d, me, &peer);
+    /* « aucun_lien » = inconnu : l'envoi reste possible sous quota
+     * (5 msg/24h, verifie dans send) — le champ de saisie doit donc
+     * rester affiche. Seules les invitations en attente bloquent. */
+    let can_ui = can || rel == "aucun_lien";
     HttpResponse::Ok().json(json!({
         "status": "success",
         "me": claims.sub,
         "peer": peer,
-        "can_chat": can,
+        "can_chat": can_ui,
+        "quota_inconnu": rel == "aucun_lien" && !lien_fort(&d, me, &peer),
         "relation": rel,
         "invitation_envoyee": rel == "invitation_envoyee",
         "invitation_recue": rel == "invitation recue",
