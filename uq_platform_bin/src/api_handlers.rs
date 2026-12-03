@@ -5857,7 +5857,9 @@ pub async fn zando_items_list(
     // ===== IDENTITÉ VENDEUR PUBLIQUE =====
     // Le flux affiche le pseudo et la vraie photo — jamais le numéro UQ.
     {
-        let idx = crate::uq_index::UqIndex::shared("uq_index.db");
+        // Meme source que le chat et le profil public : uq_public_alias
+        // (pseudo uq_index + alias/identite du compte) et avatar_url des
+        // settings — jamais la colonne photo_url perimee de uq_index.
         let mut cache: std::collections::HashMap<String, (String, String)> =
             std::collections::HashMap::new();
         for it in items.iter_mut() {
@@ -5869,9 +5871,11 @@ pub async fn zando_items_list(
             if sid.is_empty() {
                 continue;
             }
-            let ident = cache
-                .entry(sid.clone())
-                .or_insert_with(|| idx.pseudo_and_photo(&sid).unwrap_or_default());
+            let ident = cache.entry(sid.clone()).or_insert_with(|| {
+                let (pseudo, _nom) =
+                    crate::uq_public_alias::get_public_identity(&sid);
+                (pseudo, crate::uq_public_alias::get_public_avatar_url(&sid))
+            });
             if let Some(obj) = it.as_object_mut() {
                 if !ident.0.is_empty() {
                     obj.insert("seller_pseudo".to_string(), json!(ident.0));
@@ -10386,6 +10390,14 @@ pub async fn account_avatar_set(
     let _ = conn.execute(
         "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('avatar_url', ?1, ?2)",
         rusqlite::params![avatar, now],
+    );
+    // Miroir dans uq_index.photo_url : les listes publiques (Zando,
+    // annuaire) lisent cette colonne — sans ca la photo reste perimee.
+    let _ = crate::uq_index::UqIndex::shared("uq_index.db").update_profile_full(
+        &uq_number,
+        None, None, None,
+        Some(&avatar),
+        None, None, None, None,
     );
 
     HttpResponse::Ok().json(json!({
