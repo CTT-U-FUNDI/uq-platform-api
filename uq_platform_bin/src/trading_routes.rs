@@ -277,6 +277,18 @@ fn ajouter_colonne_manquante(
     Ok(())
 }
 
+/// Nombre d'offres P2P ouvertes par ce compte — flag public du profil :
+/// > 0 signifie « ce membre a une boutique P2P mobile-money active ».
+pub fn offres_p2p_actives(uq: &str) -> i64 {
+    let Ok(conn) = ouvrir_index() else { return 0 };
+    conn.query_row(
+        "SELECT COUNT(*) FROM p2p_offers WHERE UPPER(uq) = UPPER(?1) AND status = 'open'",
+        params![uq.trim()],
+        |row| row.get(0),
+    )
+    .unwrap_or(0)
+}
+
 fn ouvrir_index() -> Result<Connection, String> {
     let conn =
         Connection::open("uq_index.db").map_err(|e| format!("Index indisponible ({})", e))?;

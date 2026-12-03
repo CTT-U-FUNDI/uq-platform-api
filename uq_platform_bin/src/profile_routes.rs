@@ -720,15 +720,18 @@ pub async fn profile_stats(req: HttpRequest, path: web::Path<String>) -> HttpRes
     /* Profil « createur » = a du contenu public (publications ou articles
      * en vente). Seuls ces profils exposent le suivi (abonnes) ; les membres
      * ordinaires n'ont que le reseau (amitie). */
-    let est_createur = a.publications > 0
-        || conn
-            .query_row(
-                "SELECT COUNT(*) FROM shop_items WHERE shop_id = ?1 AND published = 1",
-                rusqlite::params![uq],
-                |row| row.get::<_, i64>(0),
-            )
-            .unwrap_or(0)
-            > 0;
+    let nb_articles = conn
+        .query_row(
+            "SELECT COUNT(*) FROM shop_items WHERE shop_id = ?1 AND published = 1",
+            rusqlite::params![uq],
+            |row| row.get::<_, i64>(0),
+        )
+        .unwrap_or(0);
+    let est_createur = a.publications > 0 || nb_articles > 0;
+    /* Boutiques publiques du profil : Zando (articles en vente) et
+     * P2P mobile-money (offres escrow ouvertes). */
+    let a_zando = nb_articles > 0;
+    let a_p2p = crate::trading_routes::offres_p2p_actives(&uq) > 0;
     let couleur_anneau = {
         let rep = reputation.as_object();
         let v = rep
@@ -812,6 +815,8 @@ pub async fn profile_stats(req: HttpRequest, path: web::Path<String>) -> HttpRes
         "score_confiance": scores,
         "vous_suivez_deja": suit,
         "est_createur": est_createur,
+        "a_zando": a_zando,
+        "a_p2p": a_p2p,
     }))
 }
 
