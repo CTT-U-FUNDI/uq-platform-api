@@ -717,6 +717,18 @@ pub async fn profile_stats(req: HttpRequest, path: web::Path<String>) -> HttpRes
     } else {
         (false, false, false)
     };
+    /* Profil « createur » = a du contenu public (publications ou articles
+     * en vente). Seuls ces profils exposent le suivi (abonnes) ; les membres
+     * ordinaires n'ont que le reseau (amitie). */
+    let est_createur = a.publications > 0
+        || conn
+            .query_row(
+                "SELECT COUNT(*) FROM shop_items WHERE shop_id = ?1 AND published = 1",
+                rusqlite::params![uq],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap_or(0)
+            > 0;
     let couleur_anneau = {
         let rep = reputation.as_object();
         let v = rep
@@ -799,6 +811,7 @@ pub async fn profile_stats(req: HttpRequest, path: web::Path<String>) -> HttpRes
         },
         "score_confiance": scores,
         "vous_suivez_deja": suit,
+        "est_createur": est_createur,
     }))
 }
 
