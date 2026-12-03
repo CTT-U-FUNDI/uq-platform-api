@@ -30,6 +30,17 @@ fn auth_user(req: &HttpRequest) -> Result<crate::auth::Claims, HttpResponse> {
     crate::auth_guard::exiger_auth(req)
 }
 
+/// Photo publique d'un membre : d'abord uq_index.photo_url, sinon le
+/// vrai avatar (settings.avatar_url de la base du compte).
+fn photo_public(peer: &str, index: &crate::uq_index::UqIndex) -> String {
+    if let Some((_, photo)) = index.pseudo_and_photo(peer) {
+        if !photo.trim().is_empty() {
+            return photo;
+        }
+    }
+    crate::uq_public_alias::get_public_avatar_url(peer)
+}
+
 /* ==================== INVITATIONS & RELATION ====================
  * Regle : on ne peut PAS ecrire a quelqu'un qu'on ne connait pas.
  * Il faut d'abord envoyer une invitation ; des qu'elle est acceptee,
@@ -341,9 +352,7 @@ pub async fn known(req: HttpRequest, query: web::Query<std::collections::HashMap
             "photo": "",
             "en_ligne": crate::chat_reseau::actif(&peer),
         });
-        if let Some((_, photo)) = index.pseudo_and_photo(&peer) {
-            if !photo.is_empty() { m["photo"] = json!(photo); }
-        }
+        m["photo"] = json!(photo_public(&peer, &index));
         let (can, rel) = peut_discuter(&d, uq, &peer);
         m["can_chat"] = json!(can);
         m["relation"] = json!(rel);
@@ -475,11 +484,10 @@ pub async fn contacts(req: HttpRequest, path: web::Path<String>) -> HttpResponse
         c["non_lus"] = json!(non_lus.get(&peer).copied().unwrap_or(0));
         c["en_ligne"] = json!(crate::chat_reseau::actif(&peer));
         c["ephemere"] = json!(crate::chat_contacts::conversation_ephemere(&uq, &peer));
-        // Photo de profil si l'index la connait
-        if let Some((_, photo)) = index.pseudo_and_photo(&peer) {
-            if !photo.is_empty() {
-                c["photo"] = json!(photo);
-            }
+        // Photo de profil : index d'abord, avatar du compte en repli.
+        let photo = photo_public(&peer, &index);
+        if !photo.is_empty() {
+            c["photo"] = json!(photo);
         }
         if let Some(conv) = dernier.get(&peer) {
             c["last_message"] = conv.get("last_message").cloned().unwrap_or(json!(""));
@@ -527,11 +535,17 @@ pub async fn directory(req: HttpRequest, query: web::Query<std::collections::Has
         if uq.is_empty() || uq.eq_ignore_ascii_case(&claims.sub) {
             continue;
         }
+        let photo_idx = row.get("photo_url").and_then(|v| v.as_str()).unwrap_or("");
+        let photo = if photo_idx.trim().is_empty() {
+            photo_public(&uq, &index)
+        } else {
+            photo_idx.to_string()
+        };
         membres.push(json!({
             "uq": uq,
             "pseudo": row.get("pseudo").and_then(|v| v.as_str()).unwrap_or(""),
             "display": row.get("display").and_then(|v| v.as_str()).unwrap_or(""),
-            "photo": row.get("photo_url").and_then(|v| v.as_str()).unwrap_or(""),
+            "photo": photo,
             "ville": row.get("ville_actuelle").and_then(|v| v.as_str()).unwrap_or(""),
             "emploi": row.get("emploi").and_then(|v| v.as_str()).unwrap_or(""),
             "kyc": row.get("verified").and_then(|v| v.as_bool()).unwrap_or(false),
