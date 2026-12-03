@@ -41,6 +41,12 @@ fn photo_public(peer: &str, index: &crate::uq_index::UqIndex) -> String {
     crate::uq_public_alias::get_public_avatar_url(peer)
 }
 
+/// Cle publique ECDH du pair (chat_pubkey) — permet le chiffrement de
+/// bout en bout cote client ; le serveur ne manipule que du ciphertext.
+fn chat_key_public(peer: &str) -> String {
+    crate::uq_public_alias::get_public_chat_key(peer)
+}
+
 /* ==================== INVITATIONS & RELATION ====================
  * Regle : on ne peut PAS ecrire a quelqu'un qu'on ne connait pas.
  * Il faut d'abord envoyer une invitation ; des qu'elle est acceptee,
@@ -130,6 +136,44 @@ fn peut_discuter(d: &Database, a: &str, b: &str) -> (bool, &'static str) {
         return (false, "invitation recue");
     }
     (false, "aucun_lien")
+}
+
+/// POST /api/chat/v2/key
+/// Publie la cle publique ECDH du client (base64url, 65 octets
+/// non compresse P-256). Le serveur la relaie telle quelle — elle ne
+/// permet pas de lire les messages, seulement de chiffrer vers moi.
+pub async fn set_key(req: HttpRequest, body: web::Json<serde_json::Value>) -> HttpResponse {
+    let claims = match auth_user(&req) {
+        Ok(c) => c,
+        Err(r) => return r,
+    };
+    let uq = claims.sub.trim().to_uppercase();
+    let key = body.get("public_key").and_then(|v| v.as_str()).unwrap_or("").trim();
+    // P-256 non compresse : 0x04 + 64 octets = 65 octets = 88 chars base64url.
+    let ok_len = key.len() >= 80 && key.len() <= 96;
+    if key.is_empty() || !ok_len || !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '=') {
+        return HttpResponse::BadRequest().json(json!({
+            "status": "error",
+            "message": "Cle publique invalide (P-256 base64url attendue)"
+        }));
+    }
+    let db_path = format!(
+        "data/users/{}.db",
+        uq.replace("-", "_").to_lowercase()
+    );
+    if !std::path::Path::new(&db_path).is_file() {
+        return HttpResponse::NotFound().json(json!({"status": "error", "message": "Compte introuvable"}));
+    }
+    let conn = match rusqlite::Connection::open(&db_path) {
+        Ok(c) => c,
+        Err(_) => return HttpResponse::InternalServerError().json(json!({"status":"error","message":"DB indisponible"})),
+    };
+    let now = now_ts();
+    let _ = conn.execute(
+        "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('chat_pubkey', ?1, ?2)",
+        rusqlite::params![key, now],
+    );
+    HttpResponse::Ok().json(json!({"status": "success", "published": true}))
 }
 
 /// GET /api/chat/v2/relation?me=&peer=
@@ -237,6 +281,11 @@ pub async fn invite_respond(req: HttpRequest, body: web::Json<serde_json::Value>
         // Les deux deviennent contacts : la discussion s'ouvre.
         crate::chat_contacts::ajouter_contact(uq, from, None, None);
         crate::chat_contacts::ajouter_contact(from, uq, None, None);
+    } else {
+        // Refus : la conversation est rangee dans « inconnue » des deux
+        // cotes — elle n'apparait que si on la cherche explicitement.
+        let _ = crate::chat_contacts::regler(uq, from, None, None, None, None, Some("inconnue"));
+        let _ = crate::chat_contacts::regler(from, uq, None, None, None, None, Some("inconnue"));
     }
     HttpResponse::Ok().json(json!({
         "status": "success",
@@ -353,6 +402,7 @@ pub async fn known(req: HttpRequest, query: web::Query<std::collections::HashMap
             "en_ligne": crate::chat_reseau::actif(&peer),
         });
         m["photo"] = json!(photo_public(&peer, &index));
+        m["chat_key"] = json!(chat_key_public(&peer));
         let (can, rel) = peut_discuter(&d, uq, &peer);
         m["can_chat"] = json!(can);
         m["relation"] = json!(rel);
@@ -489,6 +539,10 @@ pub async fn contacts(req: HttpRequest, path: web::Path<String>) -> HttpResponse
         if !photo.is_empty() {
             c["photo"] = json!(photo);
         }
+        let chat_key = chat_key_public(&peer);
+        if !chat_key.is_empty() {
+            c["chat_key"] = json!(chat_key);
+        }
         if let Some(conv) = dernier.get(&peer) {
             c["last_message"] = conv.get("last_message").cloned().unwrap_or(json!(""));
             c["timestamp"] = conv.get("timestamp").cloned().unwrap_or(json!(0));
@@ -550,6 +604,7 @@ pub async fn directory(req: HttpRequest, query: web::Query<std::collections::Has
             "emploi": row.get("emploi").and_then(|v| v.as_str()).unwrap_or(""),
             "kyc": row.get("verified").and_then(|v| v.as_bool()).unwrap_or(false),
             "en_ligne": crate::chat_reseau::actif(&uq),
+            "chat_key": chat_key_public(&uq),
         }));
         if membres.len() >= 30 { break; }
     }

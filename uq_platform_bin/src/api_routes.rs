@@ -1797,6 +1797,7 @@ pub fn configure_routes(cfg: &mut web::ServiceConfig) {
             web::get().to(crate::chat_v2::directory),
         )
         .route("/api/chat/v2/send", web::post().to(crate::chat_v2::send))
+        .route("/api/chat/v2/key", web::post().to(crate::chat_v2::set_key))
         .route(
             "/api/chat/v2/relation",
             web::get().to(crate::chat_v2::relation),

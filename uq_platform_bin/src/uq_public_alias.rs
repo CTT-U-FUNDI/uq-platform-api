@@ -103,6 +103,31 @@ pub fn get_public_avatar_url(uq: &str) -> String {
         .unwrap_or_default()
 }
 
+/// Cle publique ECDH du chat (settings.chat_pubkey de la base du compte).
+/// Publiee par le client ; sert a chiffrer les messages de bout en bout —
+/// le serveur ne voit que du ciphertext opaque.
+pub fn get_public_chat_key(uq: &str) -> String {
+    let uq = uq.trim().to_uppercase();
+    if !is_valid_uq_number(&uq) {
+        return String::new();
+    }
+
+    let db_path = format!("data/users/{}.db", uq.replace("-", "_").to_lowercase());
+    if !std::path::Path::new(&db_path).is_file() {
+        return String::new();
+    }
+
+    rusqlite::Connection::open(db_path)
+        .and_then(|conn| {
+            conn.query_row(
+                "SELECT value FROM settings WHERE key = 'chat_pubkey'",
+                [],
+                |row| row.get::<_, String>(0),
+            )
+        })
+        .unwrap_or_default()
+}
+
 fn is_valid_uq_number(uq: &str) -> bool {
     let Some(number) = uq.strip_prefix("UQ-") else {
         return false;
