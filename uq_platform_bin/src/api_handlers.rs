@@ -915,12 +915,25 @@ pub async fn account_create(
             .and_then(|v| v.as_bool())
             .unwrap_or(false);
 
-        // Pays ouverts
+        // Pays ouverts — sauf le pays de naissance etranger (ne_etranger) :
+        // un ISO2/ISO3 quelconque est accepte, sans geo seed.
+        let naiss_etranger = ne_etranger
+            && !crate::geo_lock::country_is_enabled(&pays_naiss);
         for (role, code) in [
             ("nationalite", &nationalite),
             ("residence", &pays_res),
             ("naissance", &pays_naiss),
         ] {
+            if role == "naissance" && naiss_etranger {
+                let ok = (2..=3).contains(&code.len())
+                    && code.chars().all(|c| c.is_ascii_uppercase());
+                if !ok {
+                    return HttpResponse::BadRequest().json(json!({
+                        "status": "error", "raison": "pays_invalide", "champ": role, "pays": code
+                    }));
+                }
+                continue;
+            }
             match crate::geo_lock::pays_enabled(code) {
                 Some(p) if p["enabled"].as_bool().unwrap_or(false) => {}
                 _ => {
@@ -949,15 +962,25 @@ pub async fn account_create(
             .get("ville_naissance_id")
             .and_then(|v| v.as_i64())
             .unwrap_or(0);
-        if prov_id <= 0 || ville_id <= 0 {
+        // Geo requise seulement pour les pays ouverts (seed /api/geo/*) ;
+        // pour un pays de naissance etranger, le libelle lieu_naissance
+        // (nom du pays) suffit.
+        if crate::geo_lock::country_is_enabled(&pays_naiss) {
+            if prov_id <= 0 || ville_id <= 0 {
+                return HttpResponse::BadRequest().json(json!({
+                    "status": "error", "raison": "geo_requise",
+                    "message": "Région/province et ville de naissance requises."
+                }));
+            }
+            if let Err(r) = crate::geo_lock::verify_geo_chain(&pays_naiss, prov_id, ville_id) {
+                return HttpResponse::BadRequest().json(json!({
+                    "status": "error", "raison": r
+                }));
+            }
+        } else if input.lieu_naissance.trim().is_empty() {
             return HttpResponse::BadRequest().json(json!({
-                "status": "error", "raison": "geo_requise",
-                "message": "Région/province et ville de naissance requises."
-            }));
-        }
-        if let Err(r) = crate::geo_lock::verify_geo_chain(&pays_naiss, prov_id, ville_id) {
-            return HttpResponse::BadRequest().json(json!({
-                "status": "error", "raison": r
+                "status": "error", "raison": "lieu_requis",
+                "message": "Lieu de naissance requis."
             }));
         }
 
