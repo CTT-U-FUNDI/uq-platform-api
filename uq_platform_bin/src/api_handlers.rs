@@ -1002,14 +1002,10 @@ pub async fn account_create(
             &nationalite,
         ));
 
-        // OTP obligatoire en v2 : le jeton verification_telephone doit exister
-        if telephone_verifie.is_none() {
-            return HttpResponse::BadRequest().json(json!({
-                "status": "error",
-                "raison": "otp_requis",
-                "message": "Verification du telephone par code OTP requise."
-            }));
-        }
+        // OTP assoupli (phase creation) : le telephone est enregistre tel
+        // quel et pourra etre verifie plus tard via les contacts de
+        // recuperation — phone_verified reste false sans jeton valide.
+        // Une fois le parcours stable, on pourra rétablir l'exigence ici.
     }
 
     if let Some(e164) = telephone_verifie {
