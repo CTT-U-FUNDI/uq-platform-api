@@ -16,17 +16,24 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 use std::sync::Mutex;
 
+pub mod afrique_sud;
 pub mod algerie;
 pub mod angola;
 pub mod benin;
+pub mod botswana;
 pub mod burkina_faso;
 pub mod burundi;
 pub mod cameroun;
 pub mod cap_vert;
 pub mod centrafrique;
+pub mod comores;
 pub mod congo;
 pub mod cote_ivoire;
+pub mod djibouti;
 pub mod egypte;
+pub mod erythree;
+pub mod eswatini;
+pub mod ethiopie;
 pub mod gabon;
 pub mod gambie;
 pub mod ghana;
@@ -34,23 +41,34 @@ pub mod guinee;
 pub mod guinee_bissau;
 pub mod guinee_equatoriale;
 pub mod kenya;
+pub mod lesotho;
 pub mod liberia;
 pub mod libye;
 pub mod mali;
+pub mod malawi;
+pub mod maurice;
 pub mod mauritanie;
 pub mod maroc;
+pub mod mozambique;
+pub mod namibie;
 pub mod nigeria;
 pub mod niger;
 pub mod ouganda;
 pub mod rdc;
 pub mod rwanda;
 pub mod sao_tome;
+pub mod seychelles;
 pub mod senegal;
 pub mod sierra_leone;
+pub mod somalie;
+pub mod soudan;
+pub mod soudan_sud;
 pub mod tanzanie;
 pub mod tchad;
 pub mod togo;
 pub mod tunisie;
+pub mod zambie;
+pub mod zimbabwe;
 
 /// Configuration d'un pays geo-verrouille. Chaque fichier
 /// `src/geo_lock/<pays>.rs` expose `CONFIG`, `REGIONS`, `CITIES` et `seed()`.
@@ -86,6 +104,7 @@ static CONN: Mutex<Option<Connection>> = Mutex::new(None);
 type CountrySeed = fn(&Connection) -> rusqlite::Result<()>;
 static COUNTRY_SEEDS: &[(&str, CountrySeed)] = &[
     ("AGO", angola::seed),
+    ("BWA", botswana::seed),
     ("DZA", algerie::seed),
     ("BFA", burkina_faso::seed),
     ("BDI", burundi::seed),
@@ -95,8 +114,12 @@ static COUNTRY_SEEDS: &[(&str, CountrySeed)] = &[
     ("CMR", cameroun::seed),
     ("COD", rdc::seed),
     ("COG", congo::seed),
+    ("COM", comores::seed),
     ("CPV", cap_vert::seed),
+    ("DJI", djibouti::seed),
     ("EGY", egypte::seed),
+    ("ERI", erythree::seed),
+    ("ETH", ethiopie::seed),
     ("GAB", gabon::seed),
     ("GHA", ghana::seed),
     ("GMB", gambie::seed),
@@ -104,22 +127,35 @@ static COUNTRY_SEEDS: &[(&str, CountrySeed)] = &[
     ("GNB", guinee_bissau::seed),
     ("GNQ", guinee_equatoriale::seed),
     ("KEN", kenya::seed),
+    ("LSO", lesotho::seed),
     ("LBR", liberia::seed),
     ("LBY", libye::seed),
     ("MAR", maroc::seed),
     ("MRT", mauritanie::seed),
+    ("MUS", maurice::seed),
+    ("MWI", malawi::seed),
+    ("MOZ", mozambique::seed),
     ("MLI", mali::seed),
+    ("NAM", namibie::seed),
     ("NER", niger::seed),
     ("NGA", nigeria::seed),
     ("RWA", rwanda::seed),
+    ("SDN", soudan::seed),
     ("SEN", senegal::seed),
     ("SLE", sierra_leone::seed),
+    ("SOM", somalie::seed),
+    ("SSD", soudan_sud::seed),
     ("STP", sao_tome::seed),
+    ("SYC", seychelles::seed),
+    ("SWZ", eswatini::seed),
     ("TCD", tchad::seed),
     ("TGO", togo::seed),
     ("TUN", tunisie::seed),
     ("TZA", tanzanie::seed),
     ("UGA", ouganda::seed),
+    ("ZAF", afrique_sud::seed),
+    ("ZMB", zambie::seed),
+    ("ZWE", zimbabwe::seed),
 ];
 
 pub fn conn() -> std::sync::MutexGuard<'static, Option<Connection>> {
