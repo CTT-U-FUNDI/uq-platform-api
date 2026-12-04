@@ -16,6 +16,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 use std::sync::Mutex;
 
+pub mod burundi;
 pub mod cameroun;
 pub mod rdc;
 pub mod tchad;
@@ -53,6 +54,7 @@ static CONN: Mutex<Option<Connection>> = Mutex::new(None);
 /// `enabled` de country_policy est preserve (un admin peut le fermer).
 type CountrySeed = fn(&Connection) -> rusqlite::Result<()>;
 static COUNTRY_SEEDS: &[(&str, CountrySeed)] = &[
+    ("BDI", burundi::seed),
     ("COD", rdc::seed),
     ("CMR", cameroun::seed),
     ("TCD", tchad::seed),
