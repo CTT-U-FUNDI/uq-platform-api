@@ -16,14 +16,26 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 use std::sync::Mutex;
 
+pub mod benin;
+pub mod burkina_faso;
 pub mod burundi;
 pub mod cameroun;
+pub mod centrafrique;
+pub mod congo;
+pub mod cote_ivoire;
+pub mod gabon;
+pub mod guinee_bissau;
+pub mod guinee_equatoriale;
 pub mod kenya;
+pub mod mali;
+pub mod niger;
 pub mod ouganda;
 pub mod rdc;
 pub mod rwanda;
+pub mod senegal;
 pub mod tanzanie;
 pub mod tchad;
+pub mod togo;
 
 /// Configuration d'un pays geo-verrouille. Chaque fichier
 /// `src/geo_lock/<pays>.rs` expose `CONFIG`, `REGIONS`, `CITIES` et `seed()`.
@@ -58,12 +70,24 @@ static CONN: Mutex<Option<Connection>> = Mutex::new(None);
 /// `enabled` de country_policy est preserve (un admin peut le fermer).
 type CountrySeed = fn(&Connection) -> rusqlite::Result<()>;
 static COUNTRY_SEEDS: &[(&str, CountrySeed)] = &[
+    ("BFA", burkina_faso::seed),
     ("BDI", burundi::seed),
-    ("COD", rdc::seed),
+    ("BEN", benin::seed),
+    ("CAF", centrafrique::seed),
+    ("CIV", cote_ivoire::seed),
     ("CMR", cameroun::seed),
+    ("COD", rdc::seed),
+    ("COG", congo::seed),
+    ("GAB", gabon::seed),
+    ("GNB", guinee_bissau::seed),
+    ("GNQ", guinee_equatoriale::seed),
     ("KEN", kenya::seed),
+    ("MLI", mali::seed),
+    ("NER", niger::seed),
     ("RWA", rwanda::seed),
+    ("SEN", senegal::seed),
     ("TCD", tchad::seed),
+    ("TGO", togo::seed),
     ("TZA", tanzanie::seed),
     ("UGA", ouganda::seed),
 ];
