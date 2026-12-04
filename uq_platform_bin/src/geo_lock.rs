@@ -18,7 +18,10 @@ use std::sync::Mutex;
 
 pub mod burundi;
 pub mod cameroun;
+pub mod kenya;
+pub mod ouganda;
 pub mod rdc;
+pub mod rwanda;
 pub mod tanzanie;
 pub mod tchad;
 
@@ -58,8 +61,11 @@ static COUNTRY_SEEDS: &[(&str, CountrySeed)] = &[
     ("BDI", burundi::seed),
     ("COD", rdc::seed),
     ("CMR", cameroun::seed),
+    ("KEN", kenya::seed),
+    ("RWA", rwanda::seed),
     ("TCD", tchad::seed),
     ("TZA", tanzanie::seed),
+    ("UGA", ouganda::seed),
 ];
 
 pub fn conn() -> std::sync::MutexGuard<'static, Option<Connection>> {
