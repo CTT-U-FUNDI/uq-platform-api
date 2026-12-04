@@ -16,6 +16,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 use std::sync::Mutex;
 
+pub mod angola;
 pub mod benin;
 pub mod burkina_faso;
 pub mod burundi;
@@ -32,6 +33,7 @@ pub mod niger;
 pub mod ouganda;
 pub mod rdc;
 pub mod rwanda;
+pub mod sao_tome;
 pub mod senegal;
 pub mod tanzanie;
 pub mod tchad;
@@ -70,6 +72,7 @@ static CONN: Mutex<Option<Connection>> = Mutex::new(None);
 /// `enabled` de country_policy est preserve (un admin peut le fermer).
 type CountrySeed = fn(&Connection) -> rusqlite::Result<()>;
 static COUNTRY_SEEDS: &[(&str, CountrySeed)] = &[
+    ("AGO", angola::seed),
     ("BFA", burkina_faso::seed),
     ("BDI", burundi::seed),
     ("BEN", benin::seed),
@@ -86,6 +89,7 @@ static COUNTRY_SEEDS: &[(&str, CountrySeed)] = &[
     ("NER", niger::seed),
     ("RWA", rwanda::seed),
     ("SEN", senegal::seed),
+    ("STP", sao_tome::seed),
     ("TCD", tchad::seed),
     ("TGO", togo::seed),
     ("TZA", tanzanie::seed),
