@@ -16,28 +16,41 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 use std::sync::Mutex;
 
+pub mod algerie;
 pub mod angola;
 pub mod benin;
 pub mod burkina_faso;
 pub mod burundi;
 pub mod cameroun;
+pub mod cap_vert;
 pub mod centrafrique;
 pub mod congo;
 pub mod cote_ivoire;
+pub mod egypte;
 pub mod gabon;
+pub mod gambie;
+pub mod ghana;
+pub mod guinee;
 pub mod guinee_bissau;
 pub mod guinee_equatoriale;
 pub mod kenya;
+pub mod liberia;
+pub mod libye;
 pub mod mali;
+pub mod mauritanie;
+pub mod maroc;
+pub mod nigeria;
 pub mod niger;
 pub mod ouganda;
 pub mod rdc;
 pub mod rwanda;
 pub mod sao_tome;
 pub mod senegal;
+pub mod sierra_leone;
 pub mod tanzanie;
 pub mod tchad;
 pub mod togo;
+pub mod tunisie;
 
 /// Configuration d'un pays geo-verrouille. Chaque fichier
 /// `src/geo_lock/<pays>.rs` expose `CONFIG`, `REGIONS`, `CITIES` et `seed()`.
@@ -73,6 +86,7 @@ static CONN: Mutex<Option<Connection>> = Mutex::new(None);
 type CountrySeed = fn(&Connection) -> rusqlite::Result<()>;
 static COUNTRY_SEEDS: &[(&str, CountrySeed)] = &[
     ("AGO", angola::seed),
+    ("DZA", algerie::seed),
     ("BFA", burkina_faso::seed),
     ("BDI", burundi::seed),
     ("BEN", benin::seed),
@@ -81,17 +95,29 @@ static COUNTRY_SEEDS: &[(&str, CountrySeed)] = &[
     ("CMR", cameroun::seed),
     ("COD", rdc::seed),
     ("COG", congo::seed),
+    ("CPV", cap_vert::seed),
+    ("EGY", egypte::seed),
     ("GAB", gabon::seed),
+    ("GHA", ghana::seed),
+    ("GMB", gambie::seed),
+    ("GIN", guinee::seed),
     ("GNB", guinee_bissau::seed),
     ("GNQ", guinee_equatoriale::seed),
     ("KEN", kenya::seed),
+    ("LBR", liberia::seed),
+    ("LBY", libye::seed),
+    ("MAR", maroc::seed),
+    ("MRT", mauritanie::seed),
     ("MLI", mali::seed),
     ("NER", niger::seed),
+    ("NGA", nigeria::seed),
     ("RWA", rwanda::seed),
     ("SEN", senegal::seed),
+    ("SLE", sierra_leone::seed),
     ("STP", sao_tome::seed),
     ("TCD", tchad::seed),
     ("TGO", togo::seed),
+    ("TUN", tunisie::seed),
     ("TZA", tanzanie::seed),
     ("UGA", ouganda::seed),
 ];
