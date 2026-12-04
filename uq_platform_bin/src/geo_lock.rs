@@ -19,6 +19,7 @@ use std::sync::Mutex;
 pub mod burundi;
 pub mod cameroun;
 pub mod rdc;
+pub mod tanzanie;
 pub mod tchad;
 
 /// Configuration d'un pays geo-verrouille. Chaque fichier
@@ -58,6 +59,7 @@ static COUNTRY_SEEDS: &[(&str, CountrySeed)] = &[
     ("COD", rdc::seed),
     ("CMR", cameroun::seed),
     ("TCD", tchad::seed),
+    ("TZA", tanzanie::seed),
 ];
 
 pub fn conn() -> std::sync::MutexGuard<'static, Option<Connection>> {
