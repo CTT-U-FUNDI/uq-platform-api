@@ -74,3 +74,17 @@ services:
         sync: false
       - key: GITHUB_TOKEN
         sync: false
+
+  # Nœud BORB — ledger 40 Md + API /sante /taux /solde (crate uq_borb_node,
+  # état data/borb_node/ embarqué dans l'image Docker).
+  - type: web
+    name: uq-borb-node
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerContext: ./uq_borb_node
+    dockerfilePath: ./uq_borb_node/Dockerfile
+    healthCheckPath: /sante
+    envVars:
+      - key: BORB_AMORCER
+        value: "1"
