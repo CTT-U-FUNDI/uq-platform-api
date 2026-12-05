@@ -676,6 +676,10 @@ pub fn configure_routes(cfg: &mut web::ServiceConfig) {
             web::post().to(crate::trading_routes::p2p_offer_take),
         )
         .route(
+            "/api/p2p/market/offers/{id}/cancel",
+            web::post().to(crate::trading_routes::p2p_offer_cancel),
+        )
+        .route(
             "/api/p2p/market/orders/{uq}",
             web::get().to(crate::trading_routes::p2p_orders_list),
         )

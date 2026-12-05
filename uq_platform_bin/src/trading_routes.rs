@@ -2914,6 +2914,62 @@ pub async fn p2p_offer_create(req: HttpRequest, body: web::Json<Value>) -> HttpR
 }
 
 // ====================
+// POST /api/p2p/market/offers/{id}/cancel
+// ====================
+
+/// Le vendeur retire son annonce. La publication ne gèle aucun solde (le
+/// séquestre intervient à la prise), donc l'annulation est un simple changement
+/// de statut — les commandes déjà prises ne sont pas touchées.
+pub async fn p2p_offer_cancel(
+    req: HttpRequest,
+    path: web::Path<i64>,
+    body: web::Json<Value>,
+) -> HttpResponse {
+    let identifiant = path.into_inner();
+    let uq = texte(&body, "uq");
+    if let Err(response) = exiger_participant(&req, &uq) {
+        return response;
+    }
+    let conn = match ouvrir_index() {
+        Ok(conn) => conn,
+        Err(e) => return echec(e),
+    };
+    let offre = match conn.query_row(
+        "SELECT status, COALESCE(taken_amount, 0) FROM p2p_offers
+          WHERE id = ?1 AND UPPER(uq) = UPPER(?2)",
+        params![identifiant, uq],
+        |row| Ok((row.get::<_, String>(0)?, row.get::<_, f64>(1)?)),
+    ) {
+        Ok(offre) => offre,
+        Err(rusqlite::Error::QueryReturnedNoRows) => {
+            return refus("Offre introuvable", "OFFRE_INTROUVABLE");
+        }
+        Err(e) => return echec(format!("Lecture de l'offre impossible ({})", e)),
+    };
+    if offre.0 != "open" {
+        return refus("Cette offre n'est plus active", "STATUT_INVALIDE");
+    }
+    if let Err(e) = conn.execute(
+        "UPDATE p2p_offers SET status = 'cancelled' WHERE id = ?1",
+        params![identifiant],
+    ) {
+        return echec(format!("Annulation impossible ({})", e));
+    }
+    let _ = crate::p2p_security::audit(
+        &conn,
+        identifiant,
+        &uq,
+        "offer_cancelled",
+        "open",
+        json!({ "taken_amount": offre.1 }),
+    );
+    HttpResponse::Ok().json(json!({
+        "status": "success",
+        "message": "Offre retirée du carnet"
+    }))
+}
+
+// ====================
 // POST /api/p2p/market/offers/{id}/take
 // ====================
 
